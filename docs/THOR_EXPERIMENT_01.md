@@ -1,0 +1,9 @@
+# Thor 0.1 — controlled prewarm experiment
+
+Base: official v3.0.0 Bionic APK, SHA-256 69d5bbcbdc41663a98ecfb5cc0dc081742f1a26263fad6692ce0a51d666bea2a. The public release tag points at an older source layout, whereas the delivered APK uses combined Snapdragon/Mali payloads and UB2 runtime. Do not substitute the older full-source baseline for it.
+
+This first experiment changes the actual Snapdragon runner after launch_env: disable background pipeline warmup and disable parallel warmup. Existing renderer path should load known cached pipelines before gameplay, if supported by its selected pipeline-cache mode. On-demand binary-cache path can take precedence; verify logs, not merely the flag. Existing asynchronous shader compilation remains enabled for previously unseen pipelines. No new full-game precompile coverage, no GSR2/quality/resolution changes, no CPU/GPU clock changes. Longer startup is expected; performance benefit unmeasured. Native binaries remain identical.
+
+Package name unchanged; test APK uses a different development signature, so it cannot update the official app. Export and independently verify saves and keep original APK before any uninstall. A separate compatible device/profile is preferable if available. Never delete game data without backup. No user saves or game files are uploaded. Retain upstream notices; source of this patch is in tools/thor/thor_preflight.py. This is a personal test artifact, not a production release.
+
+Compare at 720p/60 FPS, identical Turnip 7xx and patches, same save and scene. Compare first and second run separately; do not clear app data. Record startup time, FPS, temperatures, fan speed, logs with THOR_PREWARM marker and pipeline cache results. A new installation starts with an empty app-private cache; the first session may see little benefit. Test a repeat session. Do not claim improved FPS until measured.

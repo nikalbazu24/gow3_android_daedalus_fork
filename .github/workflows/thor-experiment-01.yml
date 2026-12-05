@@ -1,0 +1,57 @@
+name: Thor 0.1 - Shader Prewarm Experiment
+on:
+  push:
+    branches: [thor/experiment-01]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: thor-experiment-01
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;36.0.0'
+      - name: Retrieve exact public release and verify signature
+        run: |
+          mkdir -p out/thor
+          curl -fLsS --retry 4 --retry-all-errors 'https://github.com/erickmendes22/gow3_android_daedalus_fork/releases/download/v3.0.0-daedalus-bionic/God-of-War-III-Daedalus-Fork-v3.0.0-bionic-arm64.apk' -o out/thor/original.apk
+          echo '69d5bbcbdc41663a98ecfb5cc0dc081742f1a26263fad6692ce0a51d666bea2a  out/thor/original.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify out/thor/original.apk
+      - name: Apply isolated prewarm experiment and verify every payload member
+        run: python tools/thor/thor_preflight.py out/thor/original.apk out/thor/unsigned.apk
+      - name: Restore development-only signing identity
+        uses: actions/cache@v4
+        with:
+          path: .thor-ci/thor-experiment.jks
+          key: thor-experiment-signing-v1
+      - name: Align sign and validate
+        run: |
+          mkdir -p .thor-ci out/thor/dist
+          if [ ! -f .thor-ci/thor-experiment.jks ]; then
+            keytool -genkeypair -keystore .thor-ci/thor-experiment.jks -storepass android -keypass android -alias thor -dname 'CN=Thor experimental testing' -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/zipalign" -P 16 -f 4 out/thor/unsigned.apk out/thor/aligned.apk
+          "$bt/apksigner" sign --ks .thor-ci/thor-experiment.jks --ks-key-alias thor --ks-pass pass:android --key-pass pass:android --out out/thor/dist/GOW3-Thor-0.1-Prewarm.apk out/thor/aligned.apk
+          "$bt/apksigner" verify --verbose out/thor/dist/GOW3-Thor-0.1-Prewarm.apk
+          "$bt/zipalign" -P 16 -c 4 out/thor/dist/GOW3-Thor-0.1-Prewarm.apk
+          "$bt/aapt" dump badging out/thor/dist/GOW3-Thor-0.1-Prewarm.apk > out/thor/dist/badging.txt
+          (cd out/thor/dist && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Thor-0.1-Prewarm
+          path: out/thor/dist/
+          if-no-files-found: error
+          retention-days: 14
