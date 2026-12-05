@@ -29,9 +29,9 @@ jobs:
         run: |
           set -euo pipefail
           upstream=c09b82fbea4415490b7f19c5053cf7f84d1f9e2f
-          renderer=09fa4cf76fc8cf8ab33768b04236df05dde8c8de
+          renderer=07541bf215535304a520b054287a59c6cc0d768d
           git fetch --no-tags --depth=1 origin "$upstream" "$renderer"
-          test "$(git diff --name-only "$upstream" "$renderer" -- gpu ci tools/android/bionic .gitmodules)" = 'gpu/shadps4/video_core/renderer_vulkan/host_passes/pp_pass.cpp'
+          test "$(git diff --name-only "$upstream" "$renderer" -- gpu ci tools/android/bionic .gitmodules)" = "$(printf '%s\n' gpu/CMakeLists.txt gpu/shadps4/video_core/renderer_vulkan/host_passes/pp_pass.cpp)"
       - name: Download and hash-pin the exact successful CI artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,12 +39,12 @@ jobs:
           set -euo pipefail
           mkdir -p out/thor03/base out/thor03/native
           gh api repos/$GITHUB_REPOSITORY/actions/artifacts/15956372200/zip > out/thor03/base.zip
-          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/15956937991/zip > out/thor03/native.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/15958664547/zip > out/thor03/native.zip
           echo '666f8554d049638ab331a18eec385b2d68a609d53a8f0f6e04fb7df1ce55b311  out/thor03/base.zip' | sha256sum -c -
-          echo '600e22ebc6405478f8bcf9ef78280c9dfb3c2aa206936845b01094d8b16200e1  out/thor03/native.zip' | sha256sum -c -
+          echo '53c23a8a8e8f6c18c65d18ed099e5f047045f8e21b0250de47ed0d48f4aba3ed  out/thor03/native.zip' | sha256sum -c -
           unzip -q out/thor03/base.zip -d out/thor03/base
           unzip -q out/thor03/native.zip -d out/thor03/native
-          test "$(cat out/thor03/native/renderer-source.txt)" = 09fa4cf76fc8cf8ab33768b04236df05dde8c8de
+          test "$(cat out/thor03/native/renderer-source.txt)" = 07541bf215535304a520b054287a59c6cc0d768d
           test "$(cat out/thor03/base/packaging-source.txt)" = 8f4ef38c07d1eaf12ce6daa2e7de9cacb9e3030f
           (cd out/thor03/base && sha256sum -c SHA256SUMS)
           (cd out/thor03/native/lib && sha256sum -c SHA256SUMS)
