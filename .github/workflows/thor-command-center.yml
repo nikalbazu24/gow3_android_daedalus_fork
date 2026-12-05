@@ -1,0 +1,28 @@
+name: Thor Command Center - source validation
+on:
+  push:
+    branches: [thor/command-center]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  launcher:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+      - name: Compile launcher and test telemetry parsing and export
+        run: bash android-launcher/gradlew -p android-launcher :app:compileReleaseJavaWithJavac :app:testReleaseUnitTest --tests com.gow3.android.ThorBenchmarkTest --tests com.gow3.android.LogArchiveTest -Pgow3Bionic=true -Pgow3BionicUboTest=true -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --no-daemon --max-workers=2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Thor-command-center-test-results
+          path: android-launcher/app/build/test-results/
+          if-no-files-found: ignore

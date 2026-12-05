@@ -27,7 +27,7 @@ internal object LogArchive {
     fun stamp(now: Date = Date()): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(now)
 
     /** 将整个 [logs] 目录树写入 [target] 的 zip，条目保留 `logs/` 前缀。 */
-    fun pack(logs: File, target: File) {
+    fun pack(logs: File, target: File, diagnostics: Boolean = false) {
         val root = logs.parentFile ?: throw IllegalStateException("logs has no parent directory")
         ZipOutputStream(target.outputStream().buffered()).use { zip ->
             logs.walkTopDown().forEach { file ->
@@ -38,6 +38,14 @@ internal object LogArchive {
                 } else {
                     zip.putNextEntry(ZipEntry(relative))
                     file.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+            if (diagnostics) {
+                val report = ThorBenchmark.read(logs)
+                for ((name, contents) in mapOf("summary.txt" to report.summary(), "frames.csv" to report.frameCsv(), "gpu.csv" to report.gpuCsv())) {
+                    zip.putNextEntry(ZipEntry("diagnostics/$name"))
+                    zip.write(contents.toByteArray(Charsets.UTF_8))
                     zip.closeEntry()
                 }
             }

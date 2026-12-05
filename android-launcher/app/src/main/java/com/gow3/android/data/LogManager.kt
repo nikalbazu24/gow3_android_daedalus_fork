@@ -26,7 +26,7 @@ internal class LogManager(private val activity: Activity) {
     companion object {
         /** 区别于 GameFolderManager 的 1001/1002 和 SaveManager 的 1004/1005。 */
         const val REQUEST_EXPORT = 1006
-        private const val DEFAULT_EXPORT_NAME = "GodOfWar3-Logs"
+        private const val DEFAULT_EXPORT_NAME = "Thor-Diagnostics"
     }
 
     /** 由 [launchExport] 设置，由 [onActivityResult] 消费。 */
@@ -86,7 +86,7 @@ internal class LogManager(private val activity: Activity) {
         val temporary = File(activity.filesDir, "gow3port/.export-logs.tmp")
         temporary.delete()
         return try {
-            LogArchive.pack(logs, temporary)
+            LogArchive.pack(logs, temporary, diagnostics = true)
             val output = activity.contentResolver.openOutputStream(uri)
                 ?: return LogResult.Failed(activity.getString(R.string.log_write_failed))
             output.use { out ->

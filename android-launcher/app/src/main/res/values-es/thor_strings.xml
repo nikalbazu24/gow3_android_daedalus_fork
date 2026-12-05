@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thor_nav_diagnostics">Diagnóstico</string>
+    <string name="thor_diagnostics_title">Centro de rendimiento</string>
+    <string name="thor_diagnostics_description">Último registro del juego. La medición del dispositivo comienza automáticamente al jugar.</string>
+    <string name="thor_mean_fps">FPS medio por intervalo</string>
+    <string name="thor_peak_gpu">Carga máxima GPU</string>
+    <string name="thor_worst_frame">Peor fotograma</string>
+    <string name="thor_compiles">Compilaciones</string>
+    <string name="thor_samples">Intervalos FPS: %1$d · Muestras GPU: %2$d</string>
+    <string name="thor_read_error">No se pudo leer el registro.</string>
+    <string name="thor_sensor_note">Se exportan temperatura de batería, corriente, voltaje, estado térmico y RAM disponible cuando el sistema los proporciona. No se estiman temperatura del SoC ni ventilador.</string>
+    <string name="thor_export">Exportar diagnóstico ZIP</string>
+    <string name="thor_refresh">Actualizar última sesión</string>
+    <string name="thor_export_note">Incluye logs originales, CSV de FPS y GPU, muestras del dispositivo y resumen de sesión. Exportar después de cerrar el juego. Sin envío automático.</string>
+</resources>

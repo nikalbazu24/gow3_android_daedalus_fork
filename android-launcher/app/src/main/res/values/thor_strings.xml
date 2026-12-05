@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thor_nav_diagnostics">Diagnostics</string>
+    <string name="thor_diagnostics_title">Performance center</string>
+    <string name="thor_diagnostics_description">Last game log. Device sampling starts automatically with gameplay.</string>
+    <string name="thor_mean_fps">Mean interval FPS</string>
+    <string name="thor_peak_gpu">Peak GPU load</string>
+    <string name="thor_worst_frame">Worst frame</string>
+    <string name="thor_compiles">Shader compiles</string>
+    <string name="thor_samples">Frame intervals: %1$d · GPU samples: %2$d</string>
+    <string name="thor_read_error">Could not read game log.</string>
+    <string name="thor_sensor_note">Battery temperature, current, voltage, thermal status and available system RAM are exported when available. SoC temperature and fan speed are not inferred.</string>
+    <string name="thor_export">Export diagnostics ZIP</string>
+    <string name="thor_refresh">Refresh last session</string>
+    <string name="thor_export_note">Includes original logs, frame and GPU CSV, device samples and session summary. Export after closing gameplay. No automatic upload.</string>
+</resources>

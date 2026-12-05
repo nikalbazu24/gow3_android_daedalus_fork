@@ -1094,6 +1094,7 @@ public final class GameActivity extends Activity {
                 : process(ROOT+"/usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1",
                     ROOT+"/bin/sh",BASE+"/run-gow3.sh","game"); game=launched;
             if (destroyed) { stopGame(); return; }
+            ThorTelemetry.start(getApplicationContext(), new File(BASE,"logs"), launched, launchTime);
             Thread log=new Thread(() -> {
                 try (BufferedReader r=new BufferedReader(new InputStreamReader(launched.getInputStream()));
                      PrintWriter out=new PrintWriter(new File(BASE,"logs/android-game.log"))) {

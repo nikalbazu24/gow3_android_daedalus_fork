@@ -44,9 +44,10 @@ import com.gow3.android.feature.about.AboutScreen
 import com.gow3.android.feature.home.HomeScreen
 import com.gow3.android.feature.settings.GeneralSettingsScreen
 import com.gow3.android.feature.mods.ModsScreen
+import com.gow3.android.feature.diagnostics.ThorDiagnosticsScreen
 import com.gow3.android.ui.components.LauncherColors
 
-private enum class LauncherTab { HOME, MODS, SETTINGS, ABOUT }
+private enum class LauncherTab { HOME, MODS, DIAGNOSTICS, SETTINGS, ABOUT }
 
 @Composable
 internal fun LauncherScreen(
@@ -105,13 +106,14 @@ internal fun LauncherScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.radialGradient(listOf(LauncherColors.backgroundTop.copy(alpha = 0.55f), LauncherColors.backgroundBottom.copy(alpha = 0.85f)), radius = 950f)),
+                    .background(Brush.radialGradient(listOf(LauncherColors.backgroundTop.copy(alpha = 0.83f), LauncherColors.backgroundBottom.copy(alpha = 0.95f)), radius = 950f)),
             )
             when (tab) {
                 LauncherTab.HOME -> HomeScreen(onStartGame, onCompileAot, onChooseGameFolder,
                     onChooseUpdateFolder, onInstallBasePkg, onInstallUpdatePkg, pkgInstallBusy, aotBusy,
                     pkgInstallMessage, pkgGeneration, onChangeLanguage)
                 LauncherTab.MODS -> ModsScreen()
+                LauncherTab.DIAGNOSTICS -> ThorDiagnosticsScreen(logs)
                 LauncherTab.SETTINGS -> GeneralSettingsScreen(saves, logs, onChangeLanguage)
                 LauncherTab.ABOUT -> AboutScreen(saves, logs, onChangeLanguage)
             }
@@ -130,9 +132,9 @@ private fun BottomNavigation(selectedTab: LauncherTab, onTabSelected: (LauncherT
     ) {
         Row(
             modifier = Modifier
-                .widthIn(max = 480.dp)
+                .widthIn(max = 620.dp)
                 .background(LauncherColors.backgroundBottom)
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 6.dp, vertical = 8.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(LauncherColors.navSurface)
                 .border(BorderStroke(1.dp, LauncherColors.gold.copy(alpha = 0.35f)), RoundedCornerShape(16.dp))
@@ -141,6 +143,7 @@ private fun BottomNavigation(selectedTab: LauncherTab, onTabSelected: (LauncherT
         ) {
             NavItem(LauncherTab.HOME, selectedTab == LauncherTab.HOME, stringResource(R.string.nav_home), R.drawable.ic_home, onTabSelected)
             NavItem(LauncherTab.MODS, selectedTab == LauncherTab.MODS, stringResource(R.string.nav_mods), R.drawable.ic_tune, onTabSelected)
+            NavItem(LauncherTab.DIAGNOSTICS, selectedTab == LauncherTab.DIAGNOSTICS, stringResource(R.string.thor_nav_diagnostics), R.drawable.ic_frames, onTabSelected)
             NavItem(LauncherTab.SETTINGS, selectedTab == LauncherTab.SETTINGS, stringResource(R.string.nav_settings), R.drawable.ic_settings, onTabSelected)
             NavItem(LauncherTab.ABOUT, selectedTab == LauncherTab.ABOUT, stringResource(R.string.nav_about), R.drawable.ic_info, onTabSelected)
         }
