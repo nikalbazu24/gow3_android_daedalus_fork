@@ -1,0 +1,87 @@
+name: Thor 0.3 - Render integration APK
+on:
+  push:
+    branches: [thor/experiment-01]
+    paths:
+      - 'tools/thor/integrate_render.py'
+      - '.github/workflows/thor-render-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: thor-render-apk
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/thor/experiment-01'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;36.0.0 ndk;29.0.14206865'
+      - name: Verify native source provenance against exact upstream tag
+        run: |
+          set -euo pipefail
+          upstream=c09b82fbea4415490b7f19c5053cf7f84d1f9e2f
+          renderer=09fa4cf76fc8cf8ab33768b04236df05dde8c8de
+          git fetch --no-tags --depth=1 origin "$upstream" "$renderer"
+          test "$(git diff --name-only "$upstream" "$renderer" -- gpu ci tools/android/bionic .gitmodules)" = 'gpu/shadps4/video_core/renderer_vulkan/host_passes/pp_pass.cpp'
+      - name: Download and hash-pin the exact successful CI artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/thor03/base out/thor03/native
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/15956372200/zip > out/thor03/base.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/15956937991/zip > out/thor03/native.zip
+          echo '666f8554d049638ab331a18eec385b2d68a609d53a8f0f6e04fb7df1ce55b311  out/thor03/base.zip' | sha256sum -c -
+          echo '600e22ebc6405478f8bcf9ef78280c9dfb3c2aa206936845b01094d8b16200e1  out/thor03/native.zip' | sha256sum -c -
+          unzip -q out/thor03/base.zip -d out/thor03/base
+          unzip -q out/thor03/native.zip -d out/thor03/native
+          test "$(cat out/thor03/native/renderer-source.txt)" = 09fa4cf76fc8cf8ab33768b04236df05dde8c8de
+          test "$(cat out/thor03/base/packaging-source.txt)" = 8f4ef38c07d1eaf12ce6daa2e7de9cacb9e3030f
+          (cd out/thor03/base && sha256sum -c SHA256SUMS)
+          (cd out/thor03/native/lib && sha256sum -c SHA256SUMS)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs out/thor03/base/GOW3-Thor-0.2-Command-Center.apk
+      - name: Audit ABI and integrate only the Snapdragon renderer
+        run: |
+          set -euo pipefail
+          python tools/thor/integrate_render.py build out/thor03/base/GOW3-Thor-0.2-Command-Center.apk out/thor03/unsigned.apk out/thor03/native/lib/libgow3gpu.so --readelf "$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+      - name: Restore original Thor test signing identity
+        uses: actions/cache/restore@v4
+        with:
+          path: .thor-ci/thor-experiment.jks
+          key: thor-experiment-signing-v1
+          fail-on-cache-miss: true
+      - name: Sign and compare package and certificate with Thor 0.2
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          base=out/thor03/base/GOW3-Thor-0.2-Command-Center.apk
+          mkdir -p out/thor03/dist
+          apk=out/thor03/dist/GOW3-Thor-0.3-Render-Experiment.apk
+          "$bt/zipalign" -P 16 -f 4 out/thor03/unsigned.apk out/thor03/aligned.apk
+          "$bt/apksigner" sign --ks .thor-ci/thor-experiment.jks --ks-key-alias thor --ks-pass pass:android --key-pass pass:android --out "$apk" out/thor03/aligned.apk
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > out/thor03/dist/signature.txt
+          "$bt/apksigner" verify --print-certs "$base" > out/thor03/base-cert.txt
+          diff <(grep 'certificate SHA-256 digest:' out/thor03/base-cert.txt) <(grep 'certificate SHA-256 digest:' out/thor03/dist/signature.txt)
+          "$bt/zipalign" -P 16 -c 4 "$apk"
+          "$bt/aapt" dump badging "$apk" > out/thor03/dist/badging.txt
+          "$bt/aapt" dump badging "$base" > out/thor03/base-badging.txt
+          diff out/thor03/base-badging.txt out/thor03/dist/badging.txt
+          python tools/thor/integrate_render.py verify "$base" "$apk" out/thor03/native/lib/libgow3gpu.so
+          cp out/thor03/native/renderer-source.txt out/thor03/dist/
+          git rev-parse HEAD > out/thor03/dist/packaging-source.txt
+          (cd out/thor03/dist && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Thor-0.3-Render-Experiment-APK
+          path: out/thor03/dist/
+          if-no-files-found: error
+          retention-days: 14
