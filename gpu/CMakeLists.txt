@@ -261,7 +261,10 @@ endif()
 if(ANDROID)
     target_compile_definitions(gow3gpu PRIVATE VK_USE_PLATFORM_ANDROID_KHR)
     target_include_directories(gow3gpu PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../tools/android/present)
-    target_link_libraries(gow3gpu PRIVATE nativewindow dl)
+    # Match the released Bionic renderer's DT_NEEDED dependency contract.
+    # Keep libandroid even when the current translation units do not reference it.
+    target_link_libraries(gow3gpu PRIVATE nativewindow
+        "-Wl,--push-state,--no-as-needed" android "-Wl,--pop-state" dl)
     # Runtime exports are resolved by gow3-probe; verify_bionic.py checks them before packaging.
     target_link_options(gow3gpu PRIVATE -Wl,-z,undefs
         -Wl,--exclude-libs,libavcodec.a:libavformat.a:libavutil.a:libswscale.a:libswresample.a)
