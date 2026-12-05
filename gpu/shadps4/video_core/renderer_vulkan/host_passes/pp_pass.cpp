@@ -12,6 +12,8 @@
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 
 #include <boost/container/static_vector.hpp>
+#include <cstdio>
+#include <cstdlib>
 
 namespace Vulkan::HostPasses {
 
@@ -194,11 +196,20 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
         .levelCount = 1,
         .layerCount = 1,
     };
+    // Thor 0.3: the fullscreen triangle overwrites every pixel, with blending
+    // disabled and no fragment discard. The previous contents are not needed.
+    // Keep the original path on desktop and allow an Android A/B rollback.
+    static const bool skip_clear = [] {
+        const bool enabled = std::getenv("GOW3_ANDROID_PORT") != nullptr &&
+                             std::getenv("GOW3_THOR_KEEP_PP_CLEAR") == nullptr;
+        std::printf("THOR_RENDER pp_clear=%s\n", enabled ? "dont_care" : "clear");
+        return enabled;
+    }();
     const std::array<vk::RenderingAttachmentInfo, 1> attachments{{
         {
             .imageView = frame.image_view,
             .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-            .loadOp = vk::AttachmentLoadOp::eClear,
+            .loadOp = skip_clear ? vk::AttachmentLoadOp::eDontCare : vk::AttachmentLoadOp::eClear,
             .storeOp = vk::AttachmentStoreOp::eStore,
         },
     }};

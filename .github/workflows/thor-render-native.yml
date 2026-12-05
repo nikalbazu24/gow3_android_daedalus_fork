@@ -1,0 +1,77 @@
+name: Thor 0.3 - Render native validation
+on:
+  push:
+    branches: [thor/render-optimization]
+    paths:
+      - 'gpu/**'
+      - 'tests/test_thor_render_contract.py'
+      - '.github/workflows/thor-render-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: thor-render-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gpu:
+    if: github.ref == 'refs/heads/thor/render-optimization'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      GOW3_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check fullscreen pass assumptions
+        run: python tests/test_thor_render_contract.py
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools ndk;29.0.14206865'
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: ci/environment.yml
+          cache-environment: true
+          init-shell: bash
+      - name: Host headers and native tools
+        shell: bash -el {0}
+        run: |
+          bash ci/setup-deps.sh "$CONDA_PREFIX"
+          echo "GOW3_BIONIC_HEADERS=$CONDA_PREFIX" >> "$GITHUB_ENV"
+          echo "GOW3_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Build dependencies and renderer
+        shell: bash -el {0}
+        run: |
+          bash tools/android/bionic/build_deps.sh
+          bash tools/android/bionic/build_gpu.sh
+      - name: Verify Android ARM64 ELF and experiment marker
+        run: |
+          set -euo pipefail
+          lib=out/bionic/lib/libgow3gpu.so
+          test -s "$lib"
+          "$GOW3_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$lib" | tee out/bionic/renderer-elf.txt
+          grep -q 'AArch64' out/bionic/renderer-elf.txt
+          grep -aFq 'THOR_RENDER pp_clear=' "$lib"
+          git rev-parse HEAD > out/bionic/renderer-source.txt
+          (cd out/bionic/lib && sha256sum libgow3gpu.so > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Thor-0.3-native-renderer-experimental
+          path: |
+            out/bionic/lib/libgow3gpu.so
+            out/bionic/lib/SHA256SUMS
+            out/bionic/renderer-source.txt
+            out/bionic/renderer-elf.txt
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: Thor-0.3-native-diagnostics
+          path: |
+            .local-deps/android/bionic-build/**/*.log
+            out/bionic/gpu/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore
