@@ -1,5 +1,19 @@
 # Protocolo de prueba Thor
 
+## Verificación del candidato de copias de comandos
+
+Host: copiar más de 2 MiB por lote y en un envío, conservar datos/direcciones de
+envíos anteriores al crecer, mutar la fuente sin alterar copias, reutilizar entre
+lotes, rechazar presupuesto excedido sin invalidar datos y leer desde otro hilo.
+Ejecutar con ASan/UBSan/LeakSanitizer en GitHub. Exigir ABI tanto del baseline
+reconstruido como del candidato; todavía no es una prueba de GPU ARM64 real.
+
+La futura APK de este candidato deberá conservar runner/probe/AOT, drivers, firma
+y controles de integridad. Primero reproducir la carga minotauro → Poseidón con
+la misma configuración y registrar THOR_COMMAND_COPY; no probar varias optimizaciones
+a la vez ni atribuir FPS a los tests del host. Guardado rápido requiere su backend
+y las pruebas de restauración separadas descritas abajo.
+
 ## Estado tras el ZIP 005402
 
 Carga manual desde el minotauro confirmada por usuario y `load job result : 0x0`.

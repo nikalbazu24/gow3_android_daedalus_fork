@@ -1,5 +1,27 @@
 # Thor — estado verificable
 
+## Implementación aislada: thor/stability-quicksave
+
+Continuación autorizada el 6 de diciembre. Rama nueva desde 7ac33491; android y
+thor/independent-edition conservan sus referencias. Candidato nativo 0b9cad04:
+copias DCB/CCB en bloques de dirección estable, 2 MiB por bloque y presupuesto de
+32 MiB por arena; reutilización entre lotes bajo el contrato GNM existente. Mantiene
+comprobaciones duras y reversión GOW3_THOR_LEGACY_COMMAND_COPY=1. Incluye registros
+THOR_COMMAND_COPY para capacidad, solicitud y envíos pendientes. No modifica calidad,
+shaders, readback, FPS ni sincronización. Coste de memoria/tiempo por medir en hardware.
+Pruebas con AddressSanitizer/UBSan/LeakSanitizer correctas en host de GitHub. En este
+workspace LeakSanitizer no funciona bajo ptrace: se deshabilitó solo esa parte para
+la ejecución local, conservando ASan/UBSan; CI mantiene las tres comprobaciones.
+Compilación ARM64 y puerta ABI en Actions 47606714662; resultado aún pendiente.
+
+Base de estados rápidos 4c9a12f7: catálogo Compose en Partidas, cuatro ranuras,
+datos de fecha/tamaño/versión/commit/formato/hash; almacenamiento privado independiente
+de savedata, generaciones nuevas, presupuesto de bytes, SHA-256 y publicación atómica.
+Backend nativo declarado no disponible; guardar/cargar deshabilitados. Pruebas de
+almacenamiento usan bytes sintéticos, no prueban la captura/restauración del juego.
+Validación de UI iniciada en Actions 47607206402; primer intento falló resolviendo
+foojay-resolver-convention 1.0.0 antes de compilar. No se ha generado APK para instalar.
+
 ## Prueba con Automático: carga correcta y cierre en Poseidón
 
 6 de diciembre, ZIP Thor-Diagnostics-20261206-005402.zip, SHA-256

@@ -1,5 +1,29 @@
 # Arquitectura Thor 0.4
 
+## Implementación experimental separada
+
+`thor/stability-quicksave` contiene `Thor::CommandArena`: bloques independientes
+que conservan las direcciones de los spans anteriores. Un productor bajo m_submit_lock;
+los consumidores pueden leer bytes ya copiados mientras se añaden bloques. SubmitDone
+reinicia solo metadatos, sin liberar ni escribir payloads. El siguiente productor
+debe pasar WaitGpuIdle antes de reutilizar memoria, como exige el contrato GNM previo.
+Presupuesto 32 MiB por arena DCB/CCB, almacenamiento retenido acotado para reutilización;
+no se declara óptimo ni validado en hardware. La alternativa legacy se conserva.
+El workflow recompila primero a87b1894 sin cambios y aplica solo liverpool.cpp/.h y
+thor_command_arena.h; compara ambos binarios con el oficial mediante el validador
+ABI inalterado de 4cb1c157, hashes de origen y firma. No empaqueta automáticamente
+este candidato en la APK de referencia.
+
+`ThorQuickStateStore` implementa un formato preliminar manifest.properties con
+identidades SHA-256 de juego/runtime/AOT/driver, ABI de estado y hash/tamaño del payload.
+Publica una generación UUID mediante movimiento atómico en el mismo filesystem tras
+sincronizar los archivos; conserva generaciones anteriores. No garantiza todavía
+durabilidad frente a pérdida eléctrica del directorio: requisito pendiente para
+integración real. El catálogo solo lee metadatos y tamaños; antes de restaurar se
+relee metadata y verifica el hash completo. Ningún archivo es un estado real generado
+por el motor actual. Falta contrato nativo, coherencia con savedata, vistas previas,
+gestión explícita del historial y restauración; no habilitar botones hasta resolverlo.
+
 ## Separación de identidades
 
 - APK/sandbox: `com.thor.gow3.android`.

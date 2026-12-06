@@ -84,4 +84,14 @@ class ThorQuickStateTest {
         assertEquals(1, store.scan().rejected)
         assertEquals("private", external.readText())
     }
+
+    @Test fun symlinkedGenerationIsRejected() = withStore { store, root ->
+        val record = publish(store)
+        val generation = store.verify(record, identity).parentFile!!
+        val outside = File(root, "outside")
+        assertTrue(generation.renameTo(outside))
+        Files.createSymbolicLink(generation.toPath(), outside.toPath())
+        assertEquals(1, store.scan().rejected)
+        assertTrue(File(outside, "state.bin").isFile)
+    }
 }

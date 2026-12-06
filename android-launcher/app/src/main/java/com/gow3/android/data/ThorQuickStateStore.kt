@@ -98,6 +98,7 @@ internal class ThorQuickStateStore(private val root: File) {
     }
 
     private fun read(dir: File): Record {
+        require(!Files.isSymbolicLink(dir.toPath()) && dir.isDirectory) { "Invalid state generation" }
         val manifest = File(dir, "manifest.properties")
         require(!Files.isSymbolicLink(manifest.toPath()) && manifest.length() in 1..65536)
         val properties = object : Properties() {

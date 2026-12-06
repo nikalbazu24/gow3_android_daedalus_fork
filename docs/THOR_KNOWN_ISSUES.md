@@ -1,5 +1,13 @@
 # Problemas conocidos
 
+- **Candidato de estabilidad todavía no instalado:** rama thor/stability-quicksave,
+  bloques de comandos con direcciones estables. Pruebas sanitizadas del host correctas;
+  ARM64/ABI y hardware pendientes. No afirmar que Poseidón ya esté corregido.
+- **Guardado rápido parcialmente preparado:** catálogo y almacenamiento en código,
+  sin captura/restauración nativa. Botones deshabilitados; no hay estados del juego.
+  Falta vista previa, control de savedata y durabilidad del directorio ante pérdida
+  eléctrica. Los tests sintéticos solo validan la capa de archivos.
+
 - **THOR-QS-01 — URGENTE, guardado rápido pendiente:** prioridad explícita del usuario,
   con interfaz y metadatos propios especificados en THOR_ARCHITECTURE.md. Todavía
   no implementado ni disponible en alpha02. El runtime actual no ofrece captura/restauración

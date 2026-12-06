@@ -22,8 +22,8 @@ no elimina esta solicitud. No hay fecha ni versión de entrega garantizada todav
 |---|---|---|
 | QS-0 Auditoría de capacidades | Completado | Runtime actual sin API de estado completo; límites documentados |
 | QS-1 Contrato nativo y prototipo | Pendiente; siguiente desarrollo | Captura coherente y restauración en proceso nuevo; identificar recursos no serializables y bloqueos |
-| QS-2 Formato y almacenamiento | Especificado; implementación pendiente | Metadatos, integridad, publicación atómica, recuperación de escritura interrumpida y generaciones previas conservadas |
-| QS-3 Interfaz propia | Especificada; implementación pendiente | Guardar/cargar, ranuras, vista previa, fecha, tamaño, compatibilidad y manejo con mando |
+| QS-2 Formato y almacenamiento | Base implementada; validación JVM en curso | Metadatos, integridad, publicación atómica, recuperación de escritura interrumpida y generaciones previas conservadas |
+| QS-3 Interfaz propia | Catálogo implementado; acciones deshabilitadas | Guardar/cargar, ranuras, vista previa, fecha, tamaño, compatibilidad y manejo con mando |
 | QS-4 Integración y validación | Pendiente | Guardar antes de magia/minotauro, terminar el proceso y recuperar imagen, controles, audio y progreso sin dañar partidas |
 
 QS-2 y QS-3 pueden prepararse mientras se investiga QS-1. La capacidad nativa es
