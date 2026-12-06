@@ -1,0 +1,109 @@
+name: Thor 0.4 - Independent recovery APK
+on:
+  push:
+    branches: [thor/independent-edition]
+    paths:
+      - 'android-launcher/**'
+      - 'tools/thor/**'
+      - 'tools/android/bionic/validate_apk.py'
+      - 'tests/test_thor_independent.py'
+      - '.github/workflows/thor-independent.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: thor-independent-recovery
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/thor/independent-edition'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+      - name: Test recovery and localization contracts
+        run: python -m unittest discover -s tests -p test_thor_independent.py -v
+      - name: Download and verify the original recovery runtime
+        run: |
+          set -euo pipefail
+          mkdir -p out/thor04/dist
+          curl -fLsS --retry 4 --retry-all-errors 'https://github.com/erickmendes22/gow3_android_daedalus_fork/releases/download/v3.0.0-daedalus-bionic/God-of-War-III-Daedalus-Fork-v3.0.0-bionic-arm64.apk' -o out/thor04/original.apk
+          echo '69d5bbcbdc41663a98ecfb5cc0dc081742f1a26263fad6692ce0a51d666bea2a  out/thor04/original.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs out/thor04/original.apk > out/thor04/dist/upstream-signature.txt
+          python tools/thor/stage_independent.py stage out/thor04/original.apk .
+      - name: Build launcher and run JVM regression tests
+        run: |
+          bash android-launcher/gradlew -p android-launcher :app:testReleaseUnitTest --tests com.gow3.android.LogArchiveTest --tests com.gow3.android.SaveArchiveTest --tests com.gow3.android.ThorBenchmarkTest --tests com.gow3.android.ThorRecoveryTest :app:assembleRelease -Pgow3Bionic=true -Pgow3BionicUboTest=true -PthorIndependent=true -PthorCommit="$GITHUB_SHA" -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --no-daemon --max-workers=2
+      - name: Verify exact native bytes and independent APK identity
+        run: |
+          set -euo pipefail
+          apk=android-launcher/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
+          python tools/thor/stage_independent.py verify out/thor04/original.apk "$apk" | tee out/thor04/dist/native-integrity.txt
+          python tools/android/bionic/validate_apk.py "$apk" --aapt "$ANDROID_HOME/build-tools/36.0.0/aapt" --dual-release --thor-independent
+      - name: Restore independent experimental signing identity
+        id: signing
+        uses: actions/cache/restore@v4
+        with:
+          path: .thor-ci/independent.jks
+          key: thor-independent-signing-v1
+      - name: Initialize the new application signing identity once
+        if: steps.signing.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          # This is a new application, never an update over Daedalus/Thor 0.3.
+          # After the first verified build its fingerprint is pinned in Git.
+          # Missing cache after pinning is a hard failure, never key rotation.
+          test ! -f tools/thor/independent-certificate.sha256
+          mkdir -p .thor-ci
+          keytool -genkeypair -keystore .thor-ci/independent.jks -alias thor-independent -storepass android -keypass android -dname 'CN=Thor Independent experimental testing' -keyalg RSA -keysize 4096 -validity 3650 -noprompt
+      - name: Retain experimental signing identity
+        if: steps.signing.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .thor-ci/independent.jks
+          key: thor-independent-signing-v1
+      - name: Sign, verify, and record provenance
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          src=android-launcher/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
+          apk=out/thor04/dist/Thor-0.4.0-alpha01-Independent.apk
+          "$bt/zipalign" -P 16 -f 4 "$src" out/thor04/aligned.apk
+          "$bt/apksigner" sign --ks .thor-ci/independent.jks --ks-key-alias thor-independent --ks-pass pass:android --key-pass pass:android --out "$apk" out/thor04/aligned.apk
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > out/thor04/dist/signature.txt
+          sed -n 's/^Signer #1 certificate SHA-256 digest: //p' out/thor04/dist/signature.txt > out/thor04/dist/certificate.sha256
+          test "$(wc -c < out/thor04/dist/certificate.sha256)" = 65
+          if [ -f tools/thor/independent-certificate.sha256 ]; then
+            diff tools/thor/independent-certificate.sha256 out/thor04/dist/certificate.sha256
+          fi
+          "$bt/zipalign" -P 16 -c 4 "$apk"
+          "$bt/aapt" dump badging "$apk" > out/thor04/dist/badging.txt
+          python tools/thor/stage_independent.py verify out/thor04/original.apk "$apk"
+          python tools/android/bionic/validate_apk.py "$apk" --aapt "$bt/aapt" --dual-release --thor-independent
+          git rev-parse HEAD > out/thor04/dist/commit.txt
+          echo '69d5bbcbdc41663a98ecfb5cc0dc081742f1a26263fad6692ce0a51d666bea2a' > out/thor04/dist/upstream-apk.sha256
+          (cd out/thor04/dist && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Thor-0.4-Independent-Experimental
+          path: out/thor04/dist/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Thor-0.4-validation-results
+          path: |
+            android-launcher/app/build/test-results/
+            android-launcher/app/build/outputs/logs/
+          if-no-files-found: ignore
