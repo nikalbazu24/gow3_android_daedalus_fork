@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "thor_command_arena.h"
 #include <cassert>
+#include <array>
 #include <iostream>
 #include <thread>
 #include <vector>
 
 int main() {
     using Thor::CommandArena;
+    // Liverpool stores aggregate-initialized queues; Clang rejects an explicit
+    // default constructor here even when standalone construction succeeds.
+    struct Queue { CommandArena dcb; CommandArena ccb; };
+    std::array<Queue, 57> queues{};
+    assert(queues.back().dcb.AllocatedWords() == 0);
     // Real regression: over 2 MiB in one batch, keeping every previous span live.
     CommandArena arena;
     std::vector<std::uint32_t> input(400000, 0x12345678);

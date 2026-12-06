@@ -23,8 +23,8 @@ public:
     static constexpr std::size_t DefaultChunkWords = (2 * 1024 * 1024) / sizeof(std::uint32_t);
     static constexpr std::size_t DefaultLimitWords = (32 * 1024 * 1024) / sizeof(std::uint32_t);
 
-    explicit CommandArena(std::size_t chunk_words = DefaultChunkWords,
-                          std::size_t limit_words = DefaultLimitWords)
+    CommandArena() : CommandArena(DefaultChunkWords, DefaultLimitWords) {}
+    explicit CommandArena(std::size_t chunk_words, std::size_t limit_words)
         : chunk_words_(chunk_words), limit_words_(limit_words) {
         if (chunk_words == 0 || chunk_words > limit_words ||
             limit_words > SIZE_MAX / sizeof(std::uint32_t)) {
