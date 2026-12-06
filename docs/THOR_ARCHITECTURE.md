@@ -34,6 +34,16 @@ juego, hashes y ABI ARM64, y valida la identidad de Thor de forma explícita.
 Cada APK lleva commit en BuildConfig y reporte externo de firma/SHA/identidad.
 La firma 0.4 pertenece al nuevo paquete; no actualiza ni sustituye Daedalus.
 
+El layout del host-check se decide por el SHA-256 del payload, no por el nombre
+del paquete ni por ausencia de archivos. Los payloads oficiales 3.0.0 Snapdragon
+e03923f38334319aae0d2e85cc8bf0113d471103d0d2098098e48d30e95985e3 y Mali
+57e7a9ea11d38fead3bf686d956ef2804bb2ea02cca7d1621abe9d37ddac2b87 usan
+`gow3-probe --aot-host-check`; RuntimeInstaller fija los hashes de probe/runner
+de cada uno. Los demás payloads AOT requieren `gow3-aot-host-check` ejecutable.
+Esta distinción corrige alpha01 sin alterar los binarios ni saltarse el control CPU.
+CI prueba la clase instaladora real sobre ambos tar oficiales, además de comprobar
+la APK final. Las pruebas del host no sustituyen la ejecución ARM64 en Android.
+
 ## Idiomas y UI
 
 App: español por defecto; inglés, portugués y sistema configurables. Game language

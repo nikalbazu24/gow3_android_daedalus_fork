@@ -2,6 +2,12 @@
 
 ## Recuperación 0.4 (antes de medir FPS)
 
+Para alpha02 ya teniendo alpha01: instalar encima como actualización, sin desinstalar,
+borrar datos ni limpiar cachés. Conservar carpeta/driver/idioma seleccionados para
+cambiar una sola variable. Intentar iniciar y exportar un nuevo ZIP inmediatamente.
+Verificar que device.json diga 0.4.0-alpha02/40002 y que el registro supere la etapa
+runtime-install. No asumir que superar esta etapa garantiza AOT o imagen del juego.
+
 1. Exportar respaldo de partidas desde la app que actualmente las contiene.
    No desinstalar ni borrar datos/cachés. Conservar también el ZIP del fallo 0.3.
 2. Instalar Thor 0.4 y confirmar icono/nombre propios y coexistencia con Daedalus.

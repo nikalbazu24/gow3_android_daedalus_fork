@@ -66,6 +66,12 @@ class RuntimeInstallTests(unittest.TestCase):
                     archive.add(path, arcname=path.name)
             (assets / 'runtime.sha256').write_text(hashlib.sha256(payload.read_bytes()).hexdigest())
             sources = {
+                'android/util/Log.java': '''package android.util;
+public class Log { public static int i(String tag,String message) { return 0; } }''',
+                'ro/cobrabm/fexdroid/GpuDriverManager.java': '''package ro.cobrabm.fexdroid;
+public class GpuDriverManager {
+ public static boolean useMaliRuntime(android.content.Context context) { return false; }
+}''',
                 'android/content/res/AssetManager.java': '''package android.content.res;
 import java.io.*;
 public class AssetManager {

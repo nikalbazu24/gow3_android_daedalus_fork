@@ -46,8 +46,8 @@ android {
         if (thorIndependent) {
             applicationId = "com.thor.gow3.android"
             manifestPlaceholders["appIcon"] = "@drawable/ic_thor"
-            versionCode = 40001
-            versionName = "0.4.0-alpha01"
+            versionCode = 40002
+            versionName = "0.4.0-alpha02"
             manifestPlaceholders["appLabel"] = "Thor — Performance Edition"
         }
     }

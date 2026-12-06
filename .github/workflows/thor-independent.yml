@@ -9,6 +9,8 @@ on:
       - 'tests/test_thor_independent.py'
       - 'tests/test_android_game_language.py'
       - 'tests/test_android_runtime_startup.py'
+      - 'tests/test_android_runtime_install.py'
+      - 'tests/test_thor_runtime_install.py'
       - 'tests/test_ub2_aot_launcher_gate.py'
       - 'tests/test_ub2_aot_local.py'
       - '.github/workflows/thor-independent.yml'
@@ -38,7 +40,7 @@ jobs:
       - name: Test recovery and localization contracts
         env:
           PYTHONPATH: tests
-        run: python -m unittest test_thor_independent test_android_game_language test_android_runtime_startup test_ub2_aot_launcher_gate test_ub2_aot_local -v
+        run: python -m unittest test_thor_independent test_android_game_language test_android_runtime_startup test_android_runtime_install test_ub2_aot_launcher_gate test_ub2_aot_local -v
       - name: Download and verify the original recovery runtime
         run: |
           set -euo pipefail
@@ -47,6 +49,12 @@ jobs:
           echo '69d5bbcbdc41663a98ecfb5cc0dc081742f1a26263fad6692ce0a51d666bea2a  out/thor04/original.apk' | sha256sum -c -
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs out/thor04/original.apk > out/thor04/dist/upstream-signature.txt
           python tools/thor/stage_independent.py stage out/thor04/original.apk .
+      - name: Test production installer against both exact official payloads
+        env:
+          THOR_BASE_APK: out/thor04/original.apk
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p test_thor_runtime_install.py -v 2>&1 | tee out/thor04/dist/runtime-install-tests.txt
       - name: Build launcher and run JVM regression tests
         run: |
           bash android-launcher/gradlew -p android-launcher :app:testReleaseUnitTest --tests com.gow3.android.LogArchiveTest --tests com.gow3.android.SaveArchiveTest --tests com.gow3.android.ThorBenchmarkTest --tests com.gow3.android.ThorRecoveryTest :app:assembleRelease -Pgow3Bionic=true -Pgow3BionicUboTest=true -PthorIndependent=true -PthorCommit="$GITHUB_SHA" -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --no-daemon --max-workers=2
@@ -83,7 +91,7 @@ jobs:
           set -euo pipefail
           bt="$ANDROID_HOME/build-tools/36.0.0"
           src=android-launcher/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
-          apk=out/thor04/dist/Thor-0.4.0-alpha01-Independent.apk
+          apk=out/thor04/dist/Thor-0.4.0-alpha02-Independent.apk
           "$bt/zipalign" -P 16 -f 4 "$src" out/thor04/aligned.apk
           "$bt/apksigner" sign --ks .thor-ci/independent.jks --ks-key-alias thor-independent --ks-pass pass:android --key-pass pass:android --out "$apk" out/thor04/aligned.apk
           "$bt/apksigner" verify --verbose --print-certs "$apk" > out/thor04/dist/signature.txt

@@ -1,5 +1,16 @@
 # Cambios de Thor
 
+## 0.4.0-alpha02 — corrección de instalación, en validación
+
+- Corrige la incompatibilidad comprobada entre RuntimeInstaller y el host-check
+  integrado en los payloads oficiales Snapdragon/Mali; conserva el helper separado
+  para otros contratos y verifica hashes de probe y runner para la referencia oficial.
+- Dos pruebas con payloads reales reproducen el fallo de alpha01 y verifican la
+  corrección, reparación y conservación de datos. Recuperadas además las pruebas
+  existentes de instalación Bionic/Linux, agregadas a CI.
+- Código de versión 40002 para actualizar alpha01 con la misma firma y datos.
+- Sin cambios nativos, gráficos, de permisos o de rutas del juego.
+
 ## 0.4.0-alpha01 — recuperación experimental, pendiente de hardware
 
 - Paquete independiente com.thor.gow3.android; capacidades Bionic/AOT explícitas.

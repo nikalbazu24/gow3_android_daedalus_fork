@@ -1,5 +1,11 @@
 # Problemas conocidos
 
+- **P0: alpha01 no instala el runtime.** Confirmado en el ZIP de las 22:59:
+  exige un host-check separado que la APK oficial integra en gow3-probe.
+  Corregido en el código de alpha02 mediante contratos y hashes específicos;
+  reproducido antes y superado después en pruebas con ambos payloads reales.
+  Sigue pendiente confirmar el arranque del juego en hardware con alpha02.
+
 - **P0: ARM64 0.3 falla en Odin.** Causa sin confirmar: falta log de esa prueba.
   Referencia 0.4 compilada con runtime original y registros tempranos persistentes;
   todavía no hay resultado de arranque en el dispositivo.

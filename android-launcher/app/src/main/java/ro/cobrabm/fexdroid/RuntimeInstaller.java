@@ -62,7 +62,39 @@ public final class RuntimeInstaller {
             throw new IllegalStateException("Runtime archive is incomplete: directory " + relative);
     }
 
-    private static void validateRuntime(File root, boolean mali) throws Exception {
+    private static void requireDigest(File root, String relative, String expected) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = Files.newInputStream(path(root, relative).toPath())) {
+            byte[] buffer = new byte[65536];
+            int count;
+            while ((count = in.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        if (!expected.equals(hex(digest.digest())))
+            throw new IllegalStateException("Runtime host-check provider checksum mismatch: " + relative);
+    }
+
+    private static void requireAotHostCheck(File root, boolean mali, String payloadDigest) throws Exception {
+        // Official 3.0.0 runs gow3-probe --aot-host-check. Later source bundles
+        // provide a standalone helper. Select by exact payload provenance, never
+        // by the helper's absence or the Android package name. Do not skip the
+        // CPU check: the pinned runner still executes it before AOT preparation.
+        String official = mali
+                ? "57e7a9ea11d38fead3bf686d956ef2804bb2ea02cca7d1621abe9d37ddac2b87"
+                : "e03923f38334319aae0d2e85cc8bf0113d471103d0d2098098e48d30e95985e3";
+        if (official.equals(payloadDigest)) {
+            requireExecutable(root, "gow3port/arm64/bin/gow3-probe");
+            requireDigest(root, "gow3port/run-bionic.sh", mali
+                    ? "3b81c4f9d8dca37fa1216a28c9047d1faba3f4c321aac903f40324698cc2c4ce"
+                    : "9ed308fab70db2ad956e42c445ce3620922c150a6cc2b58eac693199483921a2");
+            requireDigest(root, "gow3port/arm64/bin/gow3-probe", mali
+                    ? "5e71354042c9e35290af9e13dc6ff075126317a0d04ce8cfb3cceb0f0a72bf84"
+                    : "48c9e38d0432e5f3214c77db39729e3d7d127c19795f25ace566e56c4737292c");
+        } else {
+            requireExecutable(root, "gow3port/arm64/bin/gow3-aot-host-check");
+        }
+    }
+
+    private static void validateRuntime(File root, boolean mali, String payloadDigest) throws Exception {
         if (path(root,"gow3port/run-bionic.sh").isFile()) {
             for (String relative : new String[]{"gow3port/run-bionic.sh", "gow3port/arm64/bin/gow3-probe",
                     "gow3port/arm64/bin/gow3-prepare", "gow3port/arm64/bin/kgsl-chip-id",
@@ -83,7 +115,7 @@ public final class RuntimeInstaller {
                 throw new IllegalStateException("Mali runtime must be ARM64 native-only");
             if (identity.contains("\"cpu_backend\": \"arm64-aot-only\"")) {
                 requireExecutable(root,"gow3port/arm64/aot/bin/libbbrecomp.so");
-                requireExecutable(root,"gow3port/arm64/bin/gow3-aot-host-check");
+                requireAotHostCheck(root,mali,payloadDigest);
                 if (!path(root,"gow3port/arm64/lib/libbbcpu.so").isFile() ||
                     !path(root,"gow3port/scripts/aot_local.py").isFile())
                     throw new IllegalStateException("Incomplete ARM64 AOT runtime");
@@ -241,7 +273,7 @@ public final class RuntimeInstaller {
             expected = new String(readAll(in), StandardCharsets.US_ASCII).trim();
         } catch (java.io.FileNotFoundException missing) {
             if (mali) throw new IllegalStateException("Mali R30 runtime is missing",missing);
-            try { validateRuntime(files,false); completeConfig(files); return false; }
+            try { validateRuntime(files,false,null); completeConfig(files); return false; }
             catch (Exception incomplete) {
                 throw new IllegalStateException("This APK does not contain a complete runtime", missing);
             }
@@ -249,7 +281,7 @@ public final class RuntimeInstaller {
         if (!expected.matches("[0-9a-f]{64}")) throw new IllegalStateException("Invalid runtime digest");
         File marker = new File(files, ".runtime.sha256");
         if (marker.isFile() && expected.equals(new String(Files.readAllBytes(marker.toPath()), StandardCharsets.US_ASCII).trim())) {
-            try { validateRuntime(files,mali); completeConfig(files); return false; }
+            try { validateRuntime(files,mali,expected); completeConfig(files); return false; }
             catch (Exception ignored) { /* stale marker: reinstall from the signed asset */ }
         }
 
@@ -276,7 +308,7 @@ public final class RuntimeInstaller {
             if (tar.waitFor() != 0)
                 throw new IllegalStateException("Runtime extraction failed: " +
                         new String(log, 0, Math.min(log.length, 2048), StandardCharsets.UTF_8));
-            validateRuntime(stage,mali);
+            validateRuntime(stage,mali,expected);
             preserveUserData(files, stage);
             completeConfig(stage);
             promote(files, stage, expected);

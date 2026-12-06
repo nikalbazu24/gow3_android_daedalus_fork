@@ -1,5 +1,34 @@
 # Thor — estado verificable
 
+## Corrección alpha02 (5 de diciembre de 2026, Chile)
+
+**Fallo alpha01 confirmado en hardware:** el ZIP Thor-Diagnostics-20261205-225935.zip
+de la APK 32c80eec registra `THOR_AOT_EXCEPTION stage=runtime-install` a los 856 ms:
+`Runtime archive is incomplete: executable gow3port/arm64/bin/gow3-aot-host-check`.
+La instalación falla antes de consultar eboot.bin, iniciar el runner o compilar AOT.
+Este ZIP no permite atribuir el fallo a microSD, driver, región o renderer.
+
+El launcher moderno exige un helper separado; los dos payloads oficiales 3.0.0
+ejecutan el mismo control mediante `gow3-probe --aot-host-check`. Alpha02 selecciona
+ese contrato únicamente para los SHA-256 oficiales conocidos, verifica además
+los hashes del runner y probe instalados, y conserva la exigencia del helper
+separado para cualquier otro payload. Ningún control CPU, ABI, firma o hash se omite.
+Todos los bytes nativos y scripts de la APK siguen siendo los originales.
+
+La prueba nueva ejecuta RuntimeInstaller con los payloads reales de la APK oficial
+(tar del host y stubs mínimos de Android). **Antes de la corrección: 2/2 fallan con
+la misma excepción del dispositivo. Después: 2/2 correctas**, incluyendo instalación,
+repetición, reparación de runner/probe, rechazo de contratos desconocidos, permisos,
+bibliotecas ausentes y checksum corrupto, preservando partidas/configuración sintéticas.
+También pasan las dos pruebas existentes de instalación Bionic/Linux.
+La suite anterior no ejecutaba el instalador contra esos payloads; ese vacío queda
+cubierto en CI. No se ejecuta código ARM64 ni el juego en el host.
+
+VersionCode 40002, versión 0.4.0-alpha02, mismo applicationId y certificado que
+alpha01: instalar como actualización sin desinstalar ni borrar datos.
+Compilación y nueva prueba física pendientes. El fallo histórico de 0.3 sigue
+sin confirmarse con un ZIP de aquella versión.
+
 ## Recuperación 0.4 (5 de diciembre de 2026, Chile)
 
 Rama de trabajo: `thor/independent-edition`, basada en `thor/command-center`
