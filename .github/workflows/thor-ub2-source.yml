@@ -1,0 +1,171 @@
+name: Thor 0.3 - UB2 source provenance and render validation
+on:
+  push:
+    branches: [thor/render-optimization]
+    paths:
+      - '.github/workflows/thor-ub2-source.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: thor-ub2-source
+  cancel-in-progress: false
+jobs:
+  gpu:
+    if: github.ref == 'refs/heads/thor/render-optimization'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      GOW3_JOBS: '3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout unchanged ABI validator
+        uses: actions/checkout@v4
+        with:
+          ref: 4cb1c157801a09b75a6c16b7821ba476affaae9d
+          path: abi-validator
+          persist-credentials: false
+      - name: Checkout traced Snapdragon UB2 2010837 source
+        uses: actions/checkout@v4
+        with:
+          repository: erickmendes22/gow3_android_daedalus_fork
+          ref: a87b1894d4ddb8c424aa160bc679dd196f6313ea
+          path: ub2
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools ndk;29.0.14206865'
+      - name: Recover pinned Thor 0.2 runtime as ABI reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/ub2-reference out/ub2-results
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/15956372200/zip > out/ub2-reference/base.zip
+          echo '666f8554d049638ab331a18eec385b2d68a609d53a8f0f6e04fb7df1ce55b311  out/ub2-reference/base.zip' | sha256sum -c -
+          unzip -q out/ub2-reference/base.zip -d out/ub2-reference
+          (cd out/ub2-reference && sha256sum -c SHA256SUMS)
+          test "$(cat out/ub2-reference/packaging-source.txt)" = 8f4ef38c07d1eaf12ce6daa2e7de9cacb9e3030f
+          python - <<'PY'
+          import io, sys, tarfile, zipfile
+          from pathlib import Path
+          sys.path.insert(0, 'abi-validator/tools/thor')
+          from integrate_render import read_payload
+          from thor_preflight import GPU
+          with zipfile.ZipFile('out/ub2-reference/GOW3-Thor-0.2-Command-Center.apk') as apk:
+              with tarfile.open(fileobj=io.BytesIO(read_payload(apk)), mode='r:gz') as payload:
+                  Path('out/ub2-reference/original.so').write_bytes(payload.extractfile(GPU).read())
+          PY
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: ub2/ci/environment.yml
+          cache-environment: true
+          init-shell: bash
+      - name: Build unmodified UB2 baseline using original toolchain
+        shell: bash -el {0}
+        run: |
+          set -euo pipefail
+          cd ub2
+          test "$(git rev-parse HEAD)" = a87b1894d4ddb8c424aa160bc679dd196f6313ea
+          export GOW3_NDK="$ANDROID_HOME/ndk/29.0.14206865"
+          export GOW3_BIONIC_HEADERS="$CONDA_PREFIX"
+          bash ci/setup-deps.sh "$CONDA_PREFIX"
+          bash tools/android/bionic/build_deps.sh
+          bash tools/android/bionic/build_gpu.sh
+          "$GOW3_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded out/bionic/lib/libgow3gpu.so
+          cp out/bionic/lib/libgow3gpu.so ../out/ub2-reference/rebuilt.so
+      - name: Establish compatibility before modifying anything
+        run: |
+          set -euo pipefail
+          export READELF="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          python - <<'PY' | tee out/ub2-results/baseline-abi.txt
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'abi-validator/tools/thor')
+          from integrate_render import abi
+          from thor_preflight import digest
+          old = Path('out/ub2-reference/original.so')
+          rebuilt = Path('out/ub2-reference/rebuilt.so')
+          print('Original SHA-256:', digest(old.read_bytes()))
+          print('Rebuilt SHA-256:', digest(rebuilt.read_bytes()))
+          abi(Path(os.environ['READELF']), old, rebuilt)
+          PY
+      - name: Apply the isolated fullscreen clear optimization to verified source
+        run: |
+          set -euo pipefail
+          cd ub2
+          path=gpu/shadps4/video_core/renderer_vulkan/host_passes/pp_pass.cpp
+          test "$(git hash-object "$path")" = 1e05096d82749598f6795e583e583296ab896485
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('gpu/shadps4/video_core/renderer_vulkan/host_passes/pp_pass.cpp')
+          s = p.read_text()
+          vert = Path('gpu/shadps4/video_core/host_shaders/fs_tri.vert').read_text()
+          frag = Path('gpu/shadps4/video_core/host_shaders/post_process.frag').read_text()
+          assert '.blendEnable = false' in s and 'cmdbuf.draw(3, 1, 0, 0)' in s
+          assert 'gl_Position = vec4(pos - vec2(1.0, 1.0)' in vert
+          assert 'discard' not in frag and 'demote' not in frag
+          anchor = '    const std::array<vk::RenderingAttachmentInfo, 1> attachments{{'
+          assert s.count(anchor) == 1
+          assert s.count('.loadOp = vk::AttachmentLoadOp::eClear,') == 1
+          s = s.replace('#include <boost/container/static_vector.hpp>', '#include <boost/container/static_vector.hpp>\n#include <cstdio>\n#include <cstdlib>')
+          s = s.replace(anchor, '''    // Thor: fullscreen pass overwrites all pixels; retain an A/B override.
+              static const bool skip_clear = [] {
+                  const bool enabled = std::getenv("GOW3_ANDROID_PORT") != nullptr &&
+                                       std::getenv("GOW3_THOR_KEEP_PP_CLEAR") == nullptr;
+                  std::printf("THOR_RENDER pp_clear=%s\\n", enabled ? "dont_care" : "clear");
+                  return enabled;
+              }();
+          ''' + anchor)
+          s = s.replace('.loadOp = vk::AttachmentLoadOp::eClear,', '.loadOp = skip_clear ? vk::AttachmentLoadOp::eDontCare : vk::AttachmentLoadOp::eClear,')
+          p.write_text(s)
+          PY
+          test "$(git diff --name-only -- gpu/shadps4)" = "$path"
+          git diff -- "$path" > ../out/ub2-results/render.patch
+      - name: Rebuild only the modified GPU target and audit the candidate
+        shell: bash -el {0}
+        run: |
+          set -euo pipefail
+          export GOW3_NDK="$ANDROID_HOME/ndk/29.0.14206865"
+          export GOW3_BIONIC_HEADERS="$CONDA_PREFIX"
+          cd ub2
+          bash tools/android/bionic/build_gpu.sh
+          "$GOW3_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded out/bionic/lib/libgow3gpu.so
+          cd ..
+          cp ub2/out/bionic/lib/libgow3gpu.so out/ub2-results/libgow3gpu.so
+          grep -aFq 'THOR_RENDER pp_clear=' out/ub2-results/libgow3gpu.so
+          export READELF="$GOW3_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          python - <<'PY' | tee out/ub2-results/candidate-abi.txt
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'abi-validator/tools/thor')
+          from integrate_render import abi
+          old = Path('out/ub2-reference/original.so')
+          candidate = Path('out/ub2-results/libgow3gpu.so')
+          abi(Path(os.environ['READELF']), old, candidate)
+          PY
+          git -C ub2 rev-parse HEAD > out/ub2-results/upstream-source.txt
+          git rev-parse HEAD > out/ub2-results/workflow-source.txt
+          (cd out/ub2-results && sha256sum libgow3gpu.so render.patch > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Thor-0.3-UB2-renderer-ABI-checked
+          path: out/ub2-results/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: Thor-0.3-UB2-source-diagnostics
+          path: |
+            out/ub2-results/*.txt
+            ub2/out/bionic/gpu/CMakeFiles/CMakeConfigureLog.yaml
+            ub2/.local-deps/android/bionic-build/**/*.log
+          if-no-files-found: ignore
