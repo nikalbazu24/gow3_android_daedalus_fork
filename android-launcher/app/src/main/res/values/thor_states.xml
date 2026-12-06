@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thor_states_title">Quick states</string>
+    <string name="thor_states_close">Close</string>
+    <string name="thor_states_unavailable">In development. This engine cannot capture or restore a complete state yet. Saving and loading are unavailable.</string>
+    <string name="thor_states_quick">Quick slot</string>
+    <string name="thor_states_manual">Manual slot %1$d</string>
+    <string name="thor_states_empty">Empty slot</string>
+    <string name="thor_states_no_preview">No preview</string>
+    <string name="thor_states_bytes">Size: %1$d bytes</string>
+    <string name="thor_states_unverified">Restore compatibility not verified</string>
+    <string name="thor_states_save">Save</string>
+    <string name="thor_states_load">Load</string>
+    <string name="thor_states_details">State details</string>
+    <string name="thor_states_read_error">Some states could not be read. Existing files have been kept.</string>
+    <string name="thor_states_saves_note">These slots are separate from game saves. You can still export and load your normal game saves.</string>
+    <string name="thor_states_metadata">Game: %1$s\nThor: %2$s\nCommit: %3$s\nState format: %4$d\nSHA-256: %5$s</string>
+</resources>
