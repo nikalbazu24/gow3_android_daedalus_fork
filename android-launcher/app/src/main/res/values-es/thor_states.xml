@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thor_states_title">Estados rápidos</string>
+    <string name="thor_states_close">Cerrar</string>
+    <string name="thor_states_unavailable">En desarrollo. Este motor todavía no puede capturar ni restaurar un estado completo. Guardar y cargar no están disponibles.</string>
+    <string name="thor_states_quick">Ranura rápida</string>
+    <string name="thor_states_manual">Ranura manual %1$d</string>
+    <string name="thor_states_empty">Ranura vacía</string>
+    <string name="thor_states_no_preview">Sin vista previa</string>
+    <string name="thor_states_bytes">Tamaño: %1$d bytes</string>
+    <string name="thor_states_unverified">Compatibilidad de restauración sin verificar</string>
+    <string name="thor_states_save">Guardar</string>
+    <string name="thor_states_load">Cargar</string>
+    <string name="thor_states_details">Datos del estado</string>
+    <string name="thor_states_read_error">No se pudieron leer algunos estados. Los archivos existentes se conservaron.</string>
+    <string name="thor_states_saves_note">Estas ranuras son independientes de las partidas del juego. Puedes seguir exportando y cargando tus partidas normales.</string>
+    <string name="thor_states_metadata">Juego: %1$s\nThor: %2$s\nCommit: %3$s\nFormato del estado: %4$d\nSHA-256: %5$s</string>
+</resources>

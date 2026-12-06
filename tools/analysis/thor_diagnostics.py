@@ -20,6 +20,8 @@ PACING = re.compile(r'Frame pacing: median ([\d.]+) ms, stddev ([\d.]+) ms, p99 
 START = re.compile(r'UB2_GAME_START started_ms=(\d+)')
 END = re.compile(r'UB2_GAME_EXIT code=(-?\d+) started_ms=(\d+) ended_ms=(\d+)')
 COPY_CAPACITY = re.compile(r'^(dcb|ccb) copy buffer out of reserved space$')
+COPY_MODE = re.compile(r'THOR_COMMAND_COPY mode=(stable_chunks|legacy) chunk_bytes=(\d{1,20}) limit_bytes_per_arena=(\d{1,20})')
+COPY_GROW = re.compile(r'THOR_COMMAND_COPY grow dcb_request_words=(\d{1,20}) ccb_request_words=(\d{1,20}) dcb_used_words=(\d{1,20}) ccb_used_words=(\d{1,20}) dcb_allocated_words=(\d{1,20}) ccb_allocated_words=(\d{1,20}) pending_submits=(\d{1,20})')
 DRIVER = re.compile(r'^Bionic Vulkan selection: (adreno7xx|gen8|system|custom|mali)\b')
 LOAD_RESULT = re.compile(r'^load job result\s*:\s*0x([0-9a-fA-F]+)\s*$')
 MAX_ENTRY = 64 * 1024 * 1024
@@ -30,6 +32,8 @@ def parse_game(text):
     started = ended = code = None
     allocation_failure = gpu_stop = False
     copy_capacity = set()
+    command_copy = None
+    arena_failure = False
     driver = None
     load_successes = load_failures = autosave_requests = 0
     for line in text.splitlines():
@@ -39,6 +43,8 @@ def parse_game(text):
             frames, gpu, pacing = [], [], []
             allocation_failure = gpu_stop = False
             copy_capacity = set()
+            command_copy = None
+            arena_failure = False
             driver = None
             load_successes = load_failures = autosave_requests = 0
         if match := FRAME.search(line):
@@ -55,6 +61,18 @@ def parse_game(text):
             gpu_stop = True
         if match := COPY_CAPACITY.fullmatch(line.strip()):
             copy_capacity.add(match[1])
+        if match := COPY_MODE.search(line):
+            command_copy = {'mode': match[1], 'chunk_bytes': int(match[2]),
+                            'limit_bytes_per_arena': int(match[3]), 'growth_events': 0,
+                            'last_growth': None}
+        if match := COPY_GROW.search(line):
+            if command_copy is not None:
+                command_copy['growth_events'] += 1
+                command_copy['last_growth'] = dict(zip(
+                    ('dcb_request_words', 'ccb_request_words', 'dcb_used_words', 'ccb_used_words',
+                     'dcb_allocated_words', 'ccb_allocated_words', 'pending_submits'), map(int, match.groups())))
+        if 'THOR_COMMAND_COPY failed:' in line:
+            arena_failure = True
         if match := DRIVER.match(line):
             driver = match[1]
         if match := LOAD_RESULT.fullmatch(line.strip()):
@@ -74,12 +92,14 @@ def parse_game(text):
     elif code is not None or gpu_stop:
         reason = 'unknown_failure'
         if gpu_stop:
-            if allocation_failure and copy_capacity:
+            if sum((bool(allocation_failure), bool(copy_capacity), arena_failure)) > 1:
                 reason = 'multiple_gpu_failure_signatures'
             elif allocation_failure:
                 reason = 'gpu_buffer_allocation_failed'
             elif copy_capacity:
                 reason = 'gpu_command_copy_capacity_exceeded'
+            elif arena_failure:
+                reason = 'gpu_command_arena_failed'
     return {
         'session_started_ms': started,
         'session_duration_seconds': (ended-started)/1000 if ended is not None and ended >= started else None,
@@ -91,6 +111,8 @@ def parse_game(text):
         # The stock log has no offset/request/capacity counters. Do not inject a
         # source-code default as if the device had measured its actual capacity.
         'command_copy_capacity_bytes': None,
+        'command_copy_runtime': command_copy,
+        'command_arena_failure_observed': arena_failure,
         'runtime_driver_family': driver,
         'successful_save_loads': load_successes,
         'failed_save_loads': load_failures,

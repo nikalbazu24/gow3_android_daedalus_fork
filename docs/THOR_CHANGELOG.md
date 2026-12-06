@@ -1,5 +1,19 @@
 # Cambios de Thor
 
+## 6 de diciembre — candidato de estabilidad y base de estados rápidos
+
+- Rama thor/stability-quicksave: arenas DCB/CCB acotadas de dirección estable con
+  diagnósticos y reversión legacy, probadas con sanitizadores del host.
+- Baseline ARM64 reconstruido conserva los 8.684 símbolos. Candidato inicial
+  bloqueado por Clang y luego por un destructor exportado ausente; corregido el
+  constructor y conservado el layout original de GpuQueue. d9fe0475 supera
+  ARM64 y los 8.684 símbolos en 47608709666; artefacto 15970568279 fijado por hash.
+- UI compilada; 27 pruebas JVM correctas. No equivalen a guardar/restaurar el juego.
+- Catálogo de cuatro ranuras y metadatos, publicación atómica por generaciones,
+  validación de integridad/compatibilidad y rechazo de enlaces simbólicos.
+- Backend de estados completos aún ausente; no se habilita guardar/cargar ni se
+  declara un aumento de FPS o una solución de los glitches. Sin APK entregada todavía.
+
 ## 6 de diciembre — carga validada y fallo DCB en Poseidón
 
 - Usuario y ZIP 005402 confirman carga manual; controlador efectivo adreno7xx/auto.

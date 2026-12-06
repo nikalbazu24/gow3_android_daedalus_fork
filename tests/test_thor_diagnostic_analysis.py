@@ -11,6 +11,22 @@ SPEC.loader.exec_module(ANALYSIS)
 
 
 class DiagnosticAnalysisTest(unittest.TestCase):
+    def test_candidate_counters_are_observed_and_reset_with_the_session(self):
+        log = ('UB2_GAME_START started_ms=1\n'
+               'THOR_COMMAND_COPY mode=stable_chunks chunk_bytes=2097152 limit_bytes_per_arena=33554432\n'
+               'THOR_COMMAND_COPY grow dcb_request_words=400000 ccb_request_words=0 dcb_used_words=800000 ccb_used_words=0 dcb_allocated_words=1048576 ccb_allocated_words=0 pending_submits=2\n')
+        result = ANALYSIS.parse_game(log)
+        self.assertEqual(result['command_copy_runtime']['mode'], 'stable_chunks')
+        self.assertEqual(result['command_copy_runtime']['growth_events'], 1)
+        self.assertEqual(result['command_copy_runtime']['last_growth']['dcb_allocated_words'], 1048576)
+        self.assertIsNone(result['command_copy_capacity_bytes'])  # legacy capacity still unmeasured
+        failed = ANALYSIS.parse_game(log+'THOR_COMMAND_COPY failed: Command copy storage exceeds budget\nSTOP: GPU library assertion failed')
+        self.assertEqual(failed['failure_reason'], 'gpu_command_arena_failed')
+        self.assertFalse(failed['device_memory_allocation_error_observed'])
+        reset = ANALYSIS.parse_game(log+'UB2_GAME_START started_ms=2\n')
+        self.assertIsNone(reset['command_copy_runtime'])
+        self.assertFalse(reset['command_arena_failure_observed'])
+
     def test_command_copy_capacity_is_not_vulkan_out_of_memory(self):
         for kind in ('dcb', 'ccb'):
             with self.subTest(kind=kind):

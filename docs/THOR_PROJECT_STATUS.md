@@ -1,5 +1,38 @@
 # Thor — estado verificable
 
+## Implementación aislada: thor/stability-quicksave
+
+Continuación autorizada el 6 de diciembre. Rama nueva desde 7ac33491; android y
+thor/independent-edition conservan sus referencias. Candidato nativo 0b9cad04:
+copias DCB/CCB en bloques de dirección estable, 2 MiB por bloque y presupuesto de
+32 MiB por arena; reutilización entre lotes bajo el contrato GNM existente. Mantiene
+comprobaciones duras y reversión GOW3_THOR_LEGACY_COMMAND_COPY=1. Incluye registros
+THOR_COMMAND_COPY para capacidad, solicitud y envíos pendientes. No modifica calidad,
+shaders, readback, FPS ni sincronización. Coste de memoria/tiempo por medir en hardware.
+Pruebas con AddressSanitizer/UBSan/LeakSanitizer correctas en host de GitHub. En este
+workspace LeakSanitizer no funciona bajo ptrace: se deshabilitó solo esa parte para
+la ejecución local, conservando ASan/UBSan; CI mantiene las tres comprobaciones.
+Primer ARM64 47606714662: Clang rechazó el constructor por defecto explícito;
+corregido en 25944a3e. Segundo 47607781434: compila, pero la puerta ABI detecta
+un destructor de std::array<GpuQueue,57> ausente; no se suprime la comprobación.
+d9fe0475 mantiene GpuQueue y todos los offsets previos de Liverpool, añade las
+arenas solo al final de Liverpool. Actions 47608709666 correcto: baseline y
+candidato conservan los 8.684 símbolos sin nuevas importaciones fuertes. Artefacto
+15970568279 verificado por SHA-256/CRC y sus sumas internas; procedencia y hashes
+GPU/payload fijados en tools/thor/stability-runtime.json. Aún no validado en hardware.
+
+Base de estados rápidos 4c9a12f7: catálogo Compose en Partidas, cuatro ranuras,
+datos de fecha/tamaño/versión/commit/formato/hash; almacenamiento privado independiente
+de savedata, generaciones nuevas, presupuesto de bytes, SHA-256 y publicación atómica.
+Backend nativo declarado no disponible; guardar/cargar deshabilitados. Pruebas de
+almacenamiento usan bytes sintéticos, no prueban la captura/restauración del juego.
+Primer intento de UI 47607206402 falló resolviendo foojay-resolver-convention 1.0.0
+antes de compilar. 47607477609 / 5be48919 supera compilación Compose, 27 tests JVM
+(8 de estados, 14 de partidas y 5 de recuperación), 6 contratos Python y verificación
+byte a byte del runtime original. Artefacto 15969559840 contiene solo resultados.
+No hay APK nueva distribuida. Empaquetado alpha03 en preparación con cambios
+nativos limitados al GPU Snapdragon, firma existente y reversión desde Configuración.
+
 ## Prueba con Automático: carga correcta y cierre en Poseidón
 
 6 de diciembre, ZIP Thor-Diagnostics-20261206-005402.zip, SHA-256

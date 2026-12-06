@@ -1,0 +1,140 @@
+name: Thor alpha03 - command-copy stability APK
+on:
+  pull_request:
+    branches: [thor/independent-edition]
+    paths:
+      - 'android-launcher/**'
+      - 'tools/thor/**'
+      - 'tools/android/bionic/validate_apk.py'
+      - 'tests/test_thor*.py'
+      - '.github/workflows/thor-stability-apk.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: thor-stability-apk
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.head_ref == 'thor/stability-quicksave' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4cb1c157801a09b75a6c16b7821ba476affaae9d
+          path: abi-validator
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+      - name: Verify reference and fetch exact native candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/thor-stability-apk/dist
+          curl -fLsS --retry 4 --retry-all-errors 'https://github.com/erickmendes22/gow3_android_daedalus_fork/releases/download/v3.0.0-daedalus-bionic/God-of-War-III-Daedalus-Fork-v3.0.0-bionic-arm64.apk' -o out/thor-stability-apk/original.apk
+          echo '69d5bbcbdc41663a98ecfb5cc0dc081742f1a26263fad6692ce0a51d666bea2a  out/thor-stability-apk/original.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs out/thor-stability-apk/original.apk > out/thor-stability-apk/dist/upstream-signature.txt
+          python - <<'PY'
+          import json, subprocess, sys, zipfile
+          from pathlib import Path
+          sys.path.insert(0, 'tools/thor')
+          from stage_stability import RECEIPT, read_candidate
+          receipt=json.loads(RECEIPT.read_text())
+          api='repos/nikalbazu24/gow3_android_daedalus_fork/actions/'
+          run=json.loads(subprocess.check_output(['gh','api',api+'runs/'+str(receipt['run_id'])]))
+          assert run['conclusion']=='success' and run['head_sha']==receipt['native_commit']
+          artifact=Path('out/thor-stability-apk/native.zip')
+          with artifact.open('wb') as output:
+              subprocess.run(['gh','api',api+'artifacts/'+str(receipt['artifact_id'])+'/zip'],stdout=output,check=True)
+          gpu=read_candidate(artifact,receipt)
+          Path('out/thor-stability-apk/libgow3gpu.so').write_bytes(gpu)
+          with zipfile.ZipFile(artifact) as archive:
+              for name in ('original.so','candidate-abi.txt','baseline-abi.txt'):
+                  Path('out/thor-stability-apk/'+name).write_bytes(archive.read(name))
+          PY
+      - name: Recheck native ABI and stage the sole allowed change
+        run: |
+          set -euo pipefail
+          python - <<'PY' | tee out/thor-stability-apk/dist/candidate-abi.txt
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,'abi-validator/tools/thor')
+          from integrate_render import abi
+          abi(Path('/usr/bin/readelf'),Path('out/thor-stability-apk/original.so'),Path('out/thor-stability-apk/libgow3gpu.so'))
+          PY
+          python tools/thor/stage_stability.py stage out/thor-stability-apk/original.apk . --artifact out/thor-stability-apk/native.zip
+          cp tools/thor/stability-runtime.json out/thor-stability-apk/dist/
+      - name: Test packaging, diagnostics, localization and launcher contracts
+        env:
+          PYTHONPATH: tests
+        run: python -m unittest test_thor_independent test_thor_stability_package test_thor_diagnostic_analysis test_android_game_language test_android_runtime_startup test_android_runtime_install test_ub2_aot_launcher_gate test_ub2_aot_local -v
+      - name: Exercise original and candidate production installers and preserve saves
+        env:
+          THOR_BASE_APK: out/thor-stability-apk/original.apk
+          THOR_STABILITY_PAYLOAD: out/android-release/assets/runtime.payload
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p test_thor_runtime_install.py -v 2>&1 | tee out/thor-stability-apk/dist/runtime-install-tests.txt
+      - name: Compile launcher and test state storage and existing saves
+        run: |
+          bash android-launcher/gradlew -p android-launcher :app:testReleaseUnitTest --tests com.gow3.android.ThorQuickStateTest --tests com.gow3.android.LogArchiveTest --tests com.gow3.android.SaveArchiveTest --tests com.gow3.android.ThorBenchmarkTest --tests com.gow3.android.ThorRecoveryTest :app:assembleRelease -Pgow3Bionic=true -Pgow3BionicUboTest=true -PthorIndependent=true -PthorNativeStability=true -PthorCommit="$(git rev-parse HEAD)" -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --no-daemon --max-workers=2
+      - name: Verify exact native delta and independent identity
+        run: |
+          set -euo pipefail
+          apk=android-launcher/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
+          python tools/thor/stage_stability.py verify out/thor-stability-apk/original.apk "$apk" | tee out/thor-stability-apk/dist/native-integrity.txt
+          python tools/android/bionic/validate_apk.py "$apk" --aapt "$ANDROID_HOME/build-tools/36.0.0/aapt" --dual-release --thor-independent --thor-stability
+      - name: Restore existing Thor signing identity from the PR base branch
+        id: signing
+        uses: actions/cache/restore@v4
+        with:
+          path: .thor-ci/independent.jks
+          key: thor-independent-signing-v1
+      - name: Sign with the same identity or fail closed
+        run: |
+          set -euo pipefail
+          test '${{ steps.signing.outputs.cache-hit }}' = true
+          test -f .thor-ci/independent.jks
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          src=android-launcher/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
+          apk=out/thor-stability-apk/dist/Thor-0.4.0-alpha03-Stability.apk
+          "$bt/zipalign" -P 16 -f 4 "$src" out/thor-stability-apk/aligned.apk
+          "$bt/apksigner" sign --ks .thor-ci/independent.jks --ks-key-alias thor-independent --ks-pass pass:android --key-pass pass:android --out "$apk" out/thor-stability-apk/aligned.apk
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > out/thor-stability-apk/dist/signature.txt
+          sed -n 's/^Signer #1 certificate SHA-256 digest: //p' out/thor-stability-apk/dist/signature.txt > out/thor-stability-apk/dist/certificate.sha256
+          diff tools/thor/independent-certificate.sha256 out/thor-stability-apk/dist/certificate.sha256
+          "$bt/zipalign" -P 16 -c 4 "$apk"
+          "$bt/aapt" dump badging "$apk" > out/thor-stability-apk/dist/badging.txt
+          python tools/thor/stage_stability.py verify out/thor-stability-apk/original.apk "$apk"
+          python tools/android/bionic/validate_apk.py "$apk" --aapt "$bt/aapt" --dual-release --thor-independent --thor-stability
+          git rev-parse HEAD > out/thor-stability-apk/dist/commit.txt
+          (cd out/thor-stability-apk/dist && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Thor-alpha03-Stability-Experimental
+          path: out/thor-stability-apk/dist/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Thor-alpha03-validation
+          path: |
+            out/thor-stability-apk/dist/*.txt
+            android-launcher/app/build/test-results/
+            android-launcher/app/build/outputs/logs/
+          if-no-files-found: ignore

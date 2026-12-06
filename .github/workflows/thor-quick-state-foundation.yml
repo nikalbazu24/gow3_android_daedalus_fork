@@ -1,0 +1,56 @@
+name: Thor quick-state storage and UI validation
+on:
+  # Kept for original-runtime UI isolation. The alpha03 PR workflow now runs the
+  # same JVM suite as part of packaging; do not build both on each source edit.
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: thor-quick-state-foundation
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+      - name: Check localization and native integrity contracts
+        env:
+          PYTHONPATH: tests
+        run: python -m unittest test_thor_independent -v
+      - name: Stage exact original runtime for UI compilation
+        run: |
+          set -euo pipefail
+          mkdir -p out/thor-quick-state
+          curl -fLsS --retry 4 --retry-all-errors 'https://github.com/erickmendes22/gow3_android_daedalus_fork/releases/download/v3.0.0-daedalus-bionic/God-of-War-III-Daedalus-Fork-v3.0.0-bionic-arm64.apk' -o out/thor-quick-state/original.apk
+          echo '69d5bbcbdc41663a98ecfb5cc0dc081742f1a26263fad6692ce0a51d666bea2a  out/thor-quick-state/original.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose out/thor-quick-state/original.apk
+          python tools/thor/stage_independent.py stage out/thor-quick-state/original.apk .
+      - name: Compile Compose UI and run storage and existing save tests
+        run: |
+          bash android-launcher/gradlew -p android-launcher :app:testReleaseUnitTest --tests com.gow3.android.ThorQuickStateTest --tests com.gow3.android.SaveArchiveTest --tests com.gow3.android.ThorRecoveryTest :app:assembleRelease -Pgow3Bionic=true -Pgow3BionicUboTest=true -PthorIndependent=true -PthorCommit="$GITHUB_SHA" -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --no-daemon --max-workers=2
+      - name: Verify native bytes and independent package
+        run: |
+          set -euo pipefail
+          apk=android-launcher/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
+          python tools/thor/stage_independent.py verify out/thor-quick-state/original.apk "$apk"
+          python tools/android/bionic/validate_apk.py "$apk" --aapt "$ANDROID_HOME/build-tools/36.0.0/aapt" --dual-release --thor-independent
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Thor-quick-state-validation-only
+          path: |
+            android-launcher/app/build/test-results/
+            android-launcher/app/build/outputs/logs/
+          if-no-files-found: ignore
+          retention-days: 30

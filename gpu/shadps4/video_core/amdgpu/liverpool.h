@@ -21,6 +21,7 @@
 #include "common/slot_vector.h"
 #include "common/types.h"
 #include "common/unique_function.h"
+#include "thor_command_arena.h"
 #include "video_core/amdgpu/cb_db_extent.h"
 #include "video_core/amdgpu/regs.h"
 
@@ -104,6 +105,8 @@ public:
         std::scoped_lock lk{submit_mutex};
         mapped_queues[GfxQueueId].ccb_buffer_offset = 0;
         mapped_queues[GfxQueueId].dcb_buffer_offset = 0;
+        thor_dcb.ResetForNextBatch();
+        thor_ccb.ResetForNextBatch();
         submit_done = true;
         submit_cv.notify_one();
     }
@@ -170,8 +173,18 @@ public:
         GpuQueue& gfx_queue = mapped_queues[GfxQueueId];
         std::scoped_lock lk(gfx_queue.m_access);
         constexpr size_t GfxReservedSize = 2_MB >> 2;
-        gfx_queue.ccb_buffer.reserve(GfxReservedSize);
-        gfx_queue.dcb_buffer.reserve(GfxReservedSize);
+        if (!UseThorCommandArena()) {
+            gfx_queue.ccb_buffer.reserve(GfxReservedSize);
+            gfx_queue.dcb_buffer.reserve(GfxReservedSize);
+        }
+    }
+
+    static bool UseThorCommandArena() {
+        static const bool enabled = [] {
+            const char* legacy = std::getenv("GOW3_THOR_LEGACY_COMMAND_COPY");
+            return !(legacy && legacy[0] == '1');
+        }();
+        return enabled;
     }
 
     inline ComputeProgram& GetCsRegs() {
@@ -297,6 +310,11 @@ private:
     u32 gpu_tid{};
 #endif
     s32 curr_qid{-1};
+    // Only graphics submissions use copies. Keep GpuQueue and all pre-existing
+    // Liverpool member offsets unchanged; the original array destructor is ABI-visible.
+    // The destructor body joins process_thread before these arenas are destroyed.
+    Thor::CommandArena thor_dcb;
+    Thor::CommandArena thor_ccb;
 };
 
 } // namespace AmdGpu

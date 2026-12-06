@@ -14,7 +14,7 @@ STAGE=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(STAGE)
 class ThorIndependentTest(unittest.TestCase):
     def test_all_spanish_resources_and_format_arguments(self):
         res=ROOT/'android-launcher/app/src/main/res'
-        for filename in ('strings.xml','thor_strings.xml'):
+        for filename in ('strings.xml','thor_strings.xml','thor_states.xml','thor_stability.xml'):
             a={x.get('name'):''.join(x.itertext()) for x in ET.parse(res/'values'/filename).getroot()}
             b={x.get('name'):''.join(x.itertext()) for x in ET.parse(res/'values-es'/filename).getroot()}
             self.assertEqual(a.keys(),b.keys())

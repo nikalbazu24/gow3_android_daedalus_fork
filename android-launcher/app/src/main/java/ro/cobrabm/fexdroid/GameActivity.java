@@ -676,6 +676,10 @@ public final class GameActivity extends Activity {
         if (updateDir!=null) env.put("GOW3_PATCH_DIR",updateDir);
         if (bionicRuntime()) {
             GpuDriverManager.configureEnvironment(this,env);
+            if (com.gow3.android.BuildConfig.THOR_NATIVE_STABILITY && !GpuDriverManager.useMaliRuntime(this)) {
+                env.put("GOW3_THOR_LEGACY_COMMAND_COPY",
+                        getSharedPreferences("gow3",MODE_PRIVATE).getBoolean("thor_legacy_command_copy",false) ? "1" : "0");
+            }
             if (RuntimeVariant.nativeAot()) {
                 env.put("GOW3_CPU_AOT","1");
             }

@@ -6,8 +6,8 @@ THOR_EXPERIMENT_01.md, THOR_COMMAND_CENTER.md y las notas históricas de integra
 Actualización física 6 de diciembre: carga manual confirmada y contraste de driver
 realizado. Automático muestra más glitches según el usuario y termina en Poseidón
 por límite de copias DCB, distinto de la reserva Vulkan fallida con TurnipZ. Próximo
-trabajo de estabilidad: instrumentar y reproducir vida/capacidad de comandos sin
-desactivar controles. No repetir pruebas largas idénticas ni promover Automático
+trabajo de estabilidad: validar el candidato de bloques estables y sus contadores
+en ARM64/ABI y después hardware, conservando los controles. No repetir pruebas largas idénticas ni promover Automático
 como solución. THOR-QS-01 sigue urgente e independiente de esta carga manual correcta.
 
 ## THOR-QS-01 — URGENTE: guardado rápido con interfaz y datos propios
@@ -22,8 +22,8 @@ no elimina esta solicitud. No hay fecha ni versión de entrega garantizada todav
 |---|---|---|
 | QS-0 Auditoría de capacidades | Completado | Runtime actual sin API de estado completo; límites documentados |
 | QS-1 Contrato nativo y prototipo | Pendiente; siguiente desarrollo | Captura coherente y restauración en proceso nuevo; identificar recursos no serializables y bloqueos |
-| QS-2 Formato y almacenamiento | Especificado; implementación pendiente | Metadatos, integridad, publicación atómica, recuperación de escritura interrumpida y generaciones previas conservadas |
-| QS-3 Interfaz propia | Especificada; implementación pendiente | Guardar/cargar, ranuras, vista previa, fecha, tamaño, compatibilidad y manejo con mando |
+| QS-2 Formato y almacenamiento | Base implementada; 8 pruebas JVM correctas | Metadatos, integridad, publicación atómica, recuperación de escritura interrumpida y generaciones previas conservadas |
+| QS-3 Interfaz propia | Catálogo implementado; acciones deshabilitadas | Guardar/cargar, ranuras, vista previa, fecha, tamaño, compatibilidad y manejo con mando |
 | QS-4 Integración y validación | Pendiente | Guardar antes de magia/minotauro, terminar el proceso y recuperar imagen, controles, audio y progreso sin dañar partidas |
 
 QS-2 y QS-3 pueden prepararse mientras se investiga QS-1. La capacidad nativa es

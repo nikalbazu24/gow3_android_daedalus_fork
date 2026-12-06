@@ -1832,6 +1832,37 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
 
 Liverpool::CmdBuffer Liverpool::CopyCmdBuffers(std::span<const u32> dcb, std::span<const u32> ccb) {
     auto& queue = mapped_queues[GfxQueueId];
+    static const bool report = [] {
+        std::printf("THOR_COMMAND_COPY mode=%s chunk_bytes=%zu limit_bytes_per_arena=%zu\n",
+                    UseThorCommandArena() ? "stable_chunks" : "legacy",
+                    Thor::CommandArena::DefaultChunkWords * sizeof(u32),
+                    Thor::CommandArena::DefaultLimitWords * sizeof(u32));
+        return true;
+    }();
+    (void)report;
+    if (UseThorCommandArena()) {
+        const auto allocated = thor_dcb.AllocatedWords() + thor_ccb.AllocatedWords();
+        try {
+            const auto copied_dcb = thor_dcb.Copy(dcb);
+            const auto copied_ccb = thor_ccb.Copy(ccb);
+            if (allocated != thor_dcb.AllocatedWords() + thor_ccb.AllocatedWords()) {
+                std::printf("THOR_COMMAND_COPY grow dcb_request_words=%zu ccb_request_words=%zu "
+                            "dcb_used_words=%zu ccb_used_words=%zu dcb_allocated_words=%zu "
+                            "ccb_allocated_words=%zu pending_submits=%u\n", dcb.size(), ccb.size(),
+                            thor_dcb.UsedWords(), thor_ccb.UsedWords(),
+                            thor_dcb.AllocatedWords(), thor_ccb.AllocatedWords(),
+                            num_submits.load());
+            }
+            return {copied_dcb, copied_ccb};
+        } catch (const std::exception& error) {
+            // Keep a hard safety boundary. Never fall back to unowned guest memory.
+            UNREACHABLE_MSG("THOR_COMMAND_COPY failed: {} dcb_request_words={} ccb_request_words={} "
+                       "dcb_used_words={} ccb_used_words={} dcb_allocated_words={} ccb_allocated_words={}",
+                       error.what(), dcb.size(), ccb.size(), thor_dcb.UsedWords(),
+                       thor_ccb.UsedWords(), thor_dcb.AllocatedWords(),
+                       thor_ccb.AllocatedWords());
+        }
+    }
     ASSERT_MSG(queue.dcb_buffer.capacity() >= queue.dcb_buffer_offset + dcb.size(),
                "dcb copy buffer out of reserved space");
     ASSERT_MSG(queue.ccb_buffer.capacity() >= queue.ccb_buffer_offset + ccb.size(),

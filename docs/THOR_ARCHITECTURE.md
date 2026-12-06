@@ -1,5 +1,42 @@
 # Arquitectura Thor 0.4
 
+## Implementación experimental separada
+
+`thor/stability-quicksave` contiene `Thor::CommandArena`: bloques independientes
+que conservan las direcciones de los spans anteriores. Un productor bajo m_submit_lock;
+los consumidores pueden leer bytes ya copiados mientras se añaden bloques. SubmitDone
+reinicia solo metadatos, sin liberar ni escribir payloads. El siguiente productor
+debe pasar WaitGpuIdle antes de reutilizar memoria, como exige el contrato GNM previo.
+Presupuesto 32 MiB por arena DCB/CCB, almacenamiento retenido acotado para reutilización;
+no se declara óptimo ni validado en hardware. Las dos arenas viven al final de
+Liverpool; GpuQueue y los offsets anteriores quedan intactos. La alternativa legacy
+se conserva; la preferencia privada thor_legacy_command_copy solo se pasa al
+proceso Snapdragon en una compilación THOR_NATIVE_STABILITY. El log nativo
+confirma el modo efectivo; el diagnóstico distingue esa señal de la preferencia
+actual al exportar (que puede haber cambiado después de jugar).
+El workflow recompila primero a87b1894 sin cambios y aplica solo liverpool.cpp/.h y
+thor_command_arena.h; compara ambos binarios con el oficial mediante el validador
+ABI inalterado de 4cb1c157, hashes de origen y firma. No empaqueta automáticamente
+este candidato en la APK de referencia. El empaquetador independiente de alpha03
+compara todas las entradas y metadatos del tar: solo puede variar libgow3gpu.so
+de Snapdragon y la suma del payload que lo contiene. Se fijan artefacto, origen,
+commit, hash GPU y hash del payload; se mantienen el ABI y el validador original
+de APK. No se admite un proveedor AOT por ausencia del helper: el instalador
+reconoce solo el nuevo digest exacto, con runner/probe originales y GPU fijado.
+La APK se construye en un PR en borrador hacia thor/independent-edition para
+restaurar su firma existente; no se fusiona ni modifica android. Si no está la
+clave o difiere el certificado, se detiene la entrega sin generar otra identidad.
+
+`ThorQuickStateStore` implementa un formato preliminar manifest.properties con
+identidades SHA-256 de juego/runtime/AOT/driver, ABI de estado y hash/tamaño del payload.
+Publica una generación UUID mediante movimiento atómico en el mismo filesystem tras
+sincronizar los archivos; conserva generaciones anteriores. No garantiza todavía
+durabilidad frente a pérdida eléctrica del directorio: requisito pendiente para
+integración real. El catálogo solo lee metadatos y tamaños; antes de restaurar se
+relee metadata y verifica el hash completo. Ningún archivo es un estado real generado
+por el motor actual. Falta contrato nativo, coherencia con savedata, vistas previas,
+gestión explícita del historial y restauración; no habilitar botones hasta resolverlo.
+
 ## Separación de identidades
 
 - APK/sandbox: `com.thor.gow3.android`.
@@ -32,6 +69,14 @@ Vulkan/archivos/audio al cargar y validar compatibilidad de motor, juego y forma
 Los binarios oficiales fijados por hash no exponen ese contrato al launcher. El trabajo
 debe ir aislado y demostrar restauración tras terminar el proceso, rechazo de estados
 incompatibles y conservación de las partidas antes de habilitar una opción al usuario.
+La auditoría adicional confirma que libgow3cpu.so oficial exporta guest_cpu_fiber_save
+y operaciones de fibra, pero no un contrato de estado completo. Guardar contexto de
+una fibra no serializa GPU, hilos, memoria, archivos ni audio. El árbol cpu/ de esta
+rama contiene el backend FEX; el AOT usado por la APK se incorpora como binario
+fijado mediante stage_ub2_aot.py. Para QS-1 se debe recuperar/verificar la fuente
+correspondiente del backend AOT y ampliar un protocolo cooperativo, sin sustituirlo
+por FEX ni asumir que guest_cpu_signal_regs permite reanudar una sesión nueva.
+
 Una copia del último checkpoint es otra función y debe identificarse como tal; su
 consistencia requiere un guardado completado y ausencia garantizada de escritores,
 no solo abrir el menú, esperar un intervalo o detectar la creación de un icono.

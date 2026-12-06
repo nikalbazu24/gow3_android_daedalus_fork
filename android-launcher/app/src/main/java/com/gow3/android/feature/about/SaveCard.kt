@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -30,6 +35,8 @@ internal fun SaveCard(
     onExport: () -> Unit,
     onImport: () -> Unit,
 ) {
+    var states by remember { mutableStateOf(false) }
+    if (states) ThorQuickStatesDialog { states = false }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -40,6 +47,9 @@ internal fun SaveCard(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(stringResource(R.string.save_data_title), color = LauncherColors.gold, fontFamily = FontFamily.Serif, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        OutlinedButton(onClick = { states = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.thor_states_title))
+        }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 if (hasSaves) stringResource(R.string.saves_found) else stringResource(R.string.no_saves_yet),

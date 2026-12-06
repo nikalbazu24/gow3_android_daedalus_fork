@@ -1,5 +1,33 @@
 # Protocolo de prueba Thor
 
+## Verificación del candidato de copias de comandos
+
+Host: copiar más de 2 MiB por lote y en un envío, conservar datos/direcciones de
+envíos anteriores al crecer, mutar la fuente sin alterar copias, reutilizar entre
+lotes, rechazar presupuesto excedido sin invalidar datos y leer desde otro hilo.
+Ejecutar con ASan/UBSan/LeakSanitizer en GitHub. Exigir ABI tanto del baseline
+reconstruido como del candidato; todavía no es una prueba de GPU ARM64 real.
+
+La candidata alpha03 deberá conservar runner/probe/AOT, drivers, firma
+y controles de integridad. La actualización se prueba desde los assets exactos
+de alpha02 usando el instalador Java real: conserva partidas/configuración y
+rechaza GPU, probe, runner o checksum modificados. El empaquetador rechaza
+cambios adicionales en CPU, JNI, scripts, Mali, miembros o metadatos del archivo. Primero reproducir la carga minotauro → Poseidón con
+la misma configuración y registrar THOR_COMMAND_COPY; no probar varias optimizaciones
+a la vez ni atribuir FPS a los tests del host. Guardado rápido requiere su backend
+y las pruebas de restauración separadas descritas abajo.
+
+Prueba física cuando la APK supere estas puertas: actualizar sobre alpha02 sin
+desinstalar, sin borrar cachés ni datos. Cargar la misma partida del minotauro,
+720p/límite 60 y Automático como en ZIP 005402; mantener energía y ventilación
+y registrar condiciones térmicas iniciales. En Configuración, dejar desactivado
+«Volver a las copias de comandos originales». Avanzar por la misma batalla hasta
+pasar el cierre o registrar el nuevo fallo; exportar Command Center inmediatamente.
+El interruptor activado vuelve al manejo anterior al reiniciar el juego, no al
+binario oficial completo. No atribuir un cambio de FPS al candidato con escenas
+o condiciones distintas. No repetir la variante legacy si el fallo ya es evidente.
+Evaluar glitches/memoria Vulkan de TurnipZ en una prueba posterior separada.
+
 ## Estado tras el ZIP 005402
 
 Carga manual desde el minotauro confirmada por usuario y `load job result : 0x0`.
