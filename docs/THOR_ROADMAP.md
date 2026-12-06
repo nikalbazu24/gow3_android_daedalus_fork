@@ -41,18 +41,15 @@ Mantener commits y experimento separados de gráficos, conservando alpha02 de re
 | 0.9 Shader Cache & Full HD | Cachés y pruebas 1080p | Comparar misma calidad y distinguir escalado |
 | 1.0 Stable Edition | Consolidación | Hardware, continuidad de firma, respaldo y regresiones |
 
-0.4: no continuar con optimizaciones del motor hasta recuperar el arranque.
-Se permite avanzar en traducción, pruebas, accesibilidad y documentación.
+El arranque y la carga manual están recuperados con alpha02. La comparación de
+controladores ya se realizó y expuso dos fallos distintos: asignación Vulkan con
+TurnipZ y capacidad de copias DCB con Automático. El candidato alpha03 atiende el
+segundo, sin cambiar calidad ni atribuir mejoras de FPS a pruebas estáticas.
 
-6 de diciembre: arranque recuperado con alpha02. La prioridad de 0.4 pasa a
-estabilidad: cierre de asignación Vulkan en la escena del minotauro y glitches
-con magia. Se adelanta el diagnóstico de memoria por tratarse de un bloqueo real,
-sin declarar implementada la etapa 0.6. Antes de modificar el motor se compara
-TurnipZ 0.5.0 con el controlador incluido, conservando binarios y ajustes de alpha02.
-
-Prioridad posterior del usuario: facilitar la reanudación antes de repetir la prueba.
-Comprobar primero el autoguardado existente mediante «Continuar». Investigar la carga
-si obliga a volver al inicio. Guardado completo en cualquier instante: pendiente,
-requiere soporte nativo y validación de restauración; no se considera implementado
-mediante exportación/importación de archivos. Mantener esta investigación aislada
-de cambios de gráficos y no exigir otro recorrido largo antes de comprobar la carga.
+El candidato ARM64 con las correcciones adicionales de la arena y el diagnóstico
+Vulkan ya pasó la verificación ABI. Las 180 pruebas generales de Android pasan.
+La carga manual en el minotauro funciona y el usuario reporta
+casi 60 FPS en esa pelea. Tomar esa escena como referencia, sin repetir el
+recorrido inicial. Comparar los fallos visuales cambiando un ajuste de
+compatibilidad por vez. El guardado rápido requiere captura y restauración nativa
+del runtime AOT antes de habilitar sus acciones.

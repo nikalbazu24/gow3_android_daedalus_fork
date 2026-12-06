@@ -58,18 +58,26 @@ class Gow3MobileFullscreen(unittest.TestCase):
         self.assertIn('dodgeOrigin=new PointF(x,y)',overlay)
         self.assertIn('private boolean weaponsOpen',overlay)
         self.assertIn('controls.remove(id)',overlay)
-        self.assertIn('gow3_mobile_v218_',overlay)
+        geometry=load(JAVA/"ControllerGeometry.java")
+        self.assertIn('ControllerGeometry.key(classic,axis,name)',overlay)
+        self.assertIn('"gow3_mobile_v218_"',geometry)
         self.assertIn('key("size",dragged)',overlay)
 
     def test_mobile_default_buttons_clear_screen_bars_and_preserve_combos(self):
         overlay=load(JAVA/"TouchControllerOverlay.java")
-        match=re.search(r'private static final float\[\]\[\] DEFAULT=\{(.*?)\};',overlay,re.S)
+        geometry=load(JAVA/"ControllerGeometry.java")
+        names=re.findall(r'"([^"]+)"', geometry.split('String[] NAMES={', 1)[1].split('};', 1)[0])
+        self.assertIn('classic?ControllerGeometry.CLASSIC:ControllerGeometry.ACTION',overlay)
+        match=re.search(r'float\[\]\[\] ACTION=\{(.*?)\};',geometry,re.S)
         self.assertIsNotNone(match)
         points=[(int(a),int(b)) for a,b in re.findall(r'\{(\d+),(\d+)\}',match.group(1))]
-        self.assertEqual(len(points),18)
-        self.assertGreaterEqual(min(y for x,y in points),80)
-        self.assertLessEqual(max(y for x,y in points),520)
-        # L3 and R3 are never hidden: both are needed for Rage.
+        self.assertEqual(len(points),len(names))
+        action_points={name: point for name,point in zip(names,points,strict=True)
+                       if name not in ('l3','r3')}
+        self.assertEqual(len(action_points),18)
+        self.assertGreaterEqual(min(y for x,y in action_points.values()),80)
+        self.assertLessEqual(max(y for x,y in action_points.values()),520)
+        # Rage still sends both stick clicks in the action layout.
         self.assertIn('pressed.add("l3"); pressed.add("r3")',overlay)
         self.assertIn('gowAction(c,"rage","L3 + R3"',overlay)
 

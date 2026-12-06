@@ -71,6 +71,10 @@ public class EGL14 {
  public static boolean eglDestroyContext(EGLDisplay d,EGLContext ctx) { return true; }
  public static boolean eglTerminate(EGLDisplay d) { return true; }
 }''',
+'com/gow3/android/BuildConfig.java':'''package com.gow3.android;
+public final class BuildConfig {
+ public static final boolean BIONIC_RUNTIME=true, NATIVE_AOT=true;
+}''',
 'com/gow3/android/R.java':'package com.gow3.android; public class R { public static class string { public static final int gpu_driver_invalid=1,gpu_driver_wrong_abi=2,gpu_driver_newer_android=3,gpu_driver_panvk=4,gpu_driver_adreno_auto=5,gpu_driver_system=6; } }',
 'org/json/JSONObject.java':'''package org.json; public class JSONObject {
  public JSONObject(String text) {} public int getInt(String name) { throw new UnsupportedOperationException(); }
@@ -128,8 +132,8 @@ class Harness {
             paths=[]
             for name,source in sources.items():
                 p=work/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(source);paths.append(str(p))
-            paths += [str(ROOT/'android-launcher/app/src/main/java/ro/cobrabm/fexdroid'/name) for name in ['DriverArchive.java','GpuDriverManager.java']]
+            paths += [str(ROOT/'android-launcher/app/src/main/java/ro/cobrabm/fexdroid'/name) for name in ['DriverArchive.java','GpuDriverManager.java','RuntimeVariant.java']]
             # Do not swallow javac's stderr: on a production API change the
             # failed compile must show the missing mock signature in CI logs.
             subprocess.run([java,'-m','jdk.compiler/com.sun.tools.javac.Main','-d',str(work),*paths],check=True,text=True)
-            subprocess.run([java,'-ea','-cp',str(work),'Harness',str(work)],check=True,text=True,capture_output=True)
+            subprocess.run([java,'-ea','-cp',str(work),'Harness',str(work)],check=True,text=True)

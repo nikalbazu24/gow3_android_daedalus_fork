@@ -148,7 +148,12 @@ class AndroidFsrIntegrationTests(unittest.TestCase):
         self.assertIn('const auto* data = constant_ring->Data(ring->offset);', raster)
         self.assertIn('camera_motion->OnConstants(reinterpret_cast<const float*>(data),', raster)
         self.assertNotIn('OnConstants(reinterpret_cast<const float*>(ring->address),', raster)
-        self.assertIn('std::strcmp(active_upscaler, "gsr2") == 0', raster)
+        bind_buffers = raster.split('void Rasterizer::BindBuffers(', 1)[1].split(
+            'for (u32 buffer_index', 1)[0]
+        self.assertIn('const char* mode = std::getenv("GOW3_UPSCALER");', bind_buffers)
+        self.assertIn('std::getenv("GOW3_ANDROID_PORT") && mode && std::strcmp(mode, "gsr2") == 0',
+                      bind_buffers)
+        self.assertIn('upscaler->Enabled() && camera_motion->Depth()', bind_buffers)
         self.assertIn('ring->size >= 64', raster)
         self.assertIn('InversePair(a, b) && InversePair(b, a)', detector)
 

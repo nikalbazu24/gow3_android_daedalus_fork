@@ -3,4 +3,9 @@
     <string name="thor_stability_section">Estabilidad experimental</string>
     <string name="thor_stability_legacy_title">Volver a las copias de comandos originales</string>
     <string name="thor_stability_legacy_desc">Desactivado: prueba el nuevo manejo de comandos GPU para investigar el cierre en Poseidón. Activado: usa el manejo original, que conserva el límite detectado. Se aplica al iniciar nuevamente el juego. No garantiza más FPS ni corrige todos los glitches.</string>
+    <string name="thor_graphics_compatibility">Compatibilidad gráfica</string>
+    <string name="thor_stale_readback">Reutilizar datos de la GPU del fotograma anterior</string>
+    <string name="thor_stale_readback_desc">Desactívalo para comprobar si esperar los datos actualizados de la GPU evita los fallos visuales. Puede reducir los FPS. Se aplica al volver a iniciar el juego.</string>
+    <string name="thor_async_shaders">Compilar shaders en segundo plano</string>
+    <string name="thor_async_shaders_desc">Desactívalo para comprobar si esperar los shaders evita que falten efectos. Puede haber tirones durante la compilación. Se aplica al volver a iniciar el juego.</string>
 </resources>

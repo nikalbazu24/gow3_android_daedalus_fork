@@ -18,7 +18,10 @@ class AndroidPerfBudgetTests(unittest.TestCase):
         self.assertIn('if (!Enabled())', draw)
         self.assertIn('return {};', draw)
         raster = (ROOT / 'gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp').read_text()
-        self.assertIn('if (std::getenv("GOW3_ANDROID_PORT")) return false;', raster)
+        pipe_policy = raster.split('bool Rasterizer::DrawPipeWanted() {', 1)[1].split(
+            'bool Rasterizer::UseDrawPipe()', 1)[0]
+        self.assertRegex(pipe_policy, r'if \(std::getenv\("GOW3_ANDROID_PORT"\)\)\s*\{'
+                         r'[^}]*return false;\s*\}')
 
     def test_two_frames_in_flight_on_new_android_installs(self):
         ini = (ROOT / 'tools/android/config/gow3-default.ini').read_text()

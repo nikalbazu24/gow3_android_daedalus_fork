@@ -20,6 +20,11 @@ PACING = re.compile(r'Frame pacing: median ([\d.]+) ms, stddev ([\d.]+) ms, p99 
 START = re.compile(r'UB2_GAME_START started_ms=(\d+)')
 END = re.compile(r'UB2_GAME_EXIT code=(-?\d+) started_ms=(\d+) ended_ms=(\d+)')
 COPY_CAPACITY = re.compile(r'^(dcb|ccb) copy buffer out of reserved space$')
+BUFFER_OOM = re.compile(r'THOR_VULKAN_BUFFER_OOM bytes=(\d{1,20}) type=(HostUncached|HostCached|Stream|DeviceLocal)')
+HEAP_FIELDS = ('index', 'size_bytes', 'vma_budget_bytes', 'vma_usage_bytes',
+               'block_bytes', 'allocation_count')
+BUFFER_OOM_HEAP = re.compile(r'THOR_VULKAN_HEAP ' + ' '.join(
+    field + r'=(\d{1,20})' for field in HEAP_FIELDS))
 COPY_MODE = re.compile(r'THOR_COMMAND_COPY mode=(stable_chunks|legacy) chunk_bytes=(\d{1,20}) limit_bytes_per_arena=(\d{1,20})')
 COPY_GROW = re.compile(r'THOR_COMMAND_COPY grow dcb_request_words=(\d{1,20}) ccb_request_words=(\d{1,20}) dcb_used_words=(\d{1,20}) ccb_used_words=(\d{1,20}) dcb_allocated_words=(\d{1,20}) ccb_allocated_words=(\d{1,20}) pending_submits=(\d{1,20})')
 DRIVER = re.compile(r'^Bionic Vulkan selection: (adreno7xx|gen8|system|custom|mali)\b')
@@ -31,6 +36,7 @@ def parse_game(text):
     frames, gpu, pacing = [], [], []
     started = ended = code = None
     allocation_failure = gpu_stop = False
+    buffer_oom = None
     copy_capacity = set()
     command_copy = None
     arena_failure = False
@@ -42,6 +48,7 @@ def parse_game(text):
             ended = code = None
             frames, gpu, pacing = [], [], []
             allocation_failure = gpu_stop = False
+            buffer_oom = None
             copy_capacity = set()
             command_copy = None
             arena_failure = False
@@ -57,6 +64,14 @@ def parse_game(text):
             pacing.append(tuple(map(float, match.groups())))
         if 'Failed allocating buffer with error ErrorOutOfDeviceMemory' in line:
             allocation_failure = True
+        if match := BUFFER_OOM.fullmatch(line):
+            allocation_failure = True
+            buffer_oom = {'requested_buffer_bytes': int(match[1]), 'memory_type': match[2],
+                          'vma_heaps': {}}
+        if buffer_oom is not None and (match := BUFFER_OOM_HEAP.fullmatch(line)):
+            heap = dict(zip(HEAP_FIELDS, map(int, match.groups())))
+            if heap['index'] < 16:  # VK_MAX_MEMORY_HEAPS
+                buffer_oom['vma_heaps'][heap['index']] = heap
         if 'STOP: GPU library assertion failed' in line:
             gpu_stop = True
         if match := COPY_CAPACITY.fullmatch(line.strip()):
@@ -100,6 +115,8 @@ def parse_game(text):
                 reason = 'gpu_command_copy_capacity_exceeded'
             elif arena_failure:
                 reason = 'gpu_command_arena_failed'
+    if buffer_oom is not None:
+        buffer_oom['vma_heaps'] = sorted(buffer_oom['vma_heaps'].values(), key=lambda heap: heap['index'])
     return {
         'session_started_ms': started,
         'session_duration_seconds': (ended-started)/1000 if ended is not None and ended >= started else None,
@@ -130,7 +147,8 @@ def parse_game(text):
         'last_native_window_p99_ms': pacing[-1][2] if pacing else None,
         'global_frametime_p99_ms': None,
         'gpu_heap_budget_bytes': None,
-        'failed_allocation_bytes': None,
+        'failed_allocation_bytes': buffer_oom['requested_buffer_bytes'] if buffer_oom else None,
+        'vulkan_buffer_oom': buffer_oom,
         'limits': 'Intervals include menus/video; not gameplay FPS or 1% lows. Native p99 is per window, never a global percentile. Failure does not prove a driver bug, memory leak, or exhausted system RAM. A load result does not identify the scene. Autosave requests do not verify completed or recoverable saves.',
     }
 

@@ -1,7 +1,13 @@
 name: Thor quick-state storage and UI validation
 on:
-  # Kept for original-runtime UI isolation. The alpha03 PR workflow now runs the
-  # same JVM suite as part of packaging; do not build both on each source edit.
+  push:
+    branches: [thor/pre-release-review]
+    paths:
+      - 'android-launcher/**'
+      - 'tools/thor/stage_independent.py'
+      - 'tests/test_thor_independent.py'
+      - '.github/workflows/thor-quick-state-foundation.yml'
+  # The manual workflow can also validate the independent APK against the original.
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,8 +44,17 @@ jobs:
           python tools/thor/stage_independent.py stage out/thor-quick-state/original.apk .
       - name: Compile Compose UI and run storage and existing save tests
         run: |
-          bash android-launcher/gradlew -p android-launcher :app:testReleaseUnitTest --tests com.gow3.android.ThorQuickStateTest --tests com.gow3.android.SaveArchiveTest --tests com.gow3.android.ThorRecoveryTest :app:assembleRelease -Pgow3Bionic=true -Pgow3BionicUboTest=true -PthorIndependent=true -PthorCommit="$GITHUB_SHA" -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --no-daemon --max-workers=2
+          set -euo pipefail
+          tasks=( :app:testReleaseUnitTest )
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            tasks+=( --tests com.gow3.android.ThorQuickStateTest
+                     --tests com.gow3.android.SaveArchiveTest
+                     --tests com.gow3.android.ThorRecoveryTest
+                     :app:assembleRelease )
+          fi
+          bash android-launcher/gradlew -p android-launcher "${tasks[@]}" -Pgow3Bionic=true -Pgow3BionicUboTest=true -PthorIndependent=true -PthorCommit="$GITHUB_SHA" -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --no-daemon --max-workers=2
       - name: Verify native bytes and independent package
+        if: github.event_name == 'workflow_dispatch'
         run: |
           set -euo pipefail
           apk=android-launcher/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk

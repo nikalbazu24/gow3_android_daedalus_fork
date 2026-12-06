@@ -128,6 +128,26 @@ internal fun GeneralSettingsScreen(saves: SaveManager, logs: LogManager,
             }
         }
 
+        if (com.gow3.android.BuildConfig.THOR_INDEPENDENT) {
+            val compatibilitySettings = listOf(
+                Triple("stale_readback", R.string.thor_stale_readback, R.string.thor_stale_readback_desc),
+                Triple("async_shaders", R.string.thor_async_shaders, R.string.thor_async_shaders_desc),
+            )
+            Text(stringResource(R.string.thor_graphics_compatibility), color = LauncherColors.gold,
+                fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            for ((key, titleRes, descriptionRes) in compatibilitySettings) {
+                if (key == "stale_readback" && ini["deferred_readback"] == "0") continue
+                GameplayPreferenceSwitch(
+                    stringResource(titleRes), stringResource(descriptionRes), ini[key] != "0"
+                ) { checked ->
+                    val changes = mapOf(key to if (checked) "1" else "0")
+                    if (Gow3Ini.write(iniFile, changes))
+                        ini = ini + changes
+                    else showResult(context.getString(R.string.settings_save_failed))
+                }
+            }
+        }
+
         Text(stringResource(R.string.settings_gameplay_section), color = LauncherColors.gold,
             fontSize = 15.sp, fontWeight = FontWeight.Bold)
         GameplayPreferenceSwitch(
@@ -303,15 +323,20 @@ private fun GameLanguageSetting() {
     Column(Modifier.fillMaxWidth().background(LauncherColors.surface, RoundedCornerShape(12.dp)).padding(14.dp)) {
         Text(stringResource(R.string.thor_game_language), color = LauncherColors.gold)
         Text(stringResource(R.string.thor_game_language_note), color = LauncherColors.textMuted, fontSize = 12.sp)
-        listOf("1" to "English", "3" to "Español (España)", "20" to "Español (Latinoamérica)",
-            "7" to "Português (Portugal)", "17" to "Português (Brasil)").forEach { (value,label) ->
+        listOf(
+            "1" to R.string.thor_game_lang_en,
+            "3" to R.string.thor_game_lang_es_es,
+            "20" to R.string.thor_game_lang_es_419,
+            "7" to R.string.thor_game_lang_pt_pt,
+            "17" to R.string.thor_game_lang_pt_br,
+        ).forEach { (value, labelRes) ->
             Row(Modifier.fillMaxWidth().clickable {
                 if (prefs.edit().putString("game_language",value).commit()) language=value
             }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 androidx.compose.material3.RadioButton(selected=language==value, onClick={
                     if (prefs.edit().putString("game_language",value).commit()) language=value
                 })
-                Text(label, color=LauncherColors.textPrimary)
+                Text(stringResource(labelRes), color = LauncherColors.textPrimary)
             }
         }
     }

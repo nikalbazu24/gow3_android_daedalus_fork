@@ -1,12 +1,14 @@
 name: Thor command-copy stability candidate
 on:
   push:
-    branches: [thor/stability-quicksave]
+    branches: [thor/stability-quicksave, thor/pre-release-review]
     paths:
       - 'gpu/shim/thor_command_arena.h'
       - 'gpu/shadps4/video_core/amdgpu/liverpool.cpp'
       - 'gpu/shadps4/video_core/amdgpu/liverpool.h'
+      - 'gpu/shadps4/video_core/buffer_cache/buffer.cpp'
       - 'tests/test_thor_command_arena.cpp'
+      - 'ci/setup-deps.sh'
       - '.github/workflows/thor-stability-native.yml'
   workflow_dispatch:
 permissions:
@@ -31,11 +33,12 @@ jobs:
           path: out/thor-stability-tests/result.txt
   gpu:
     needs: host
-    if: github.ref == 'refs/heads/thor/stability-quicksave'
+    if: github.ref == 'refs/heads/thor/stability-quicksave' || github.ref == 'refs/heads/thor/pre-release-review'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     env:
       GOW3_JOBS: '3'
+      GOW3_ROBIN_MAP_COMMIT: '91362aab8f2c63ef90bf7c21fb2c3283ded5ae48'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,7 +92,7 @@ jobs:
           export GOW3_BIONIC_HEADERS="$CONDA_PREFIX"
           cd ub2
           test "$(git rev-parse HEAD)" = a87b1894d4ddb8c424aa160bc679dd196f6313ea
-          bash ci/setup-deps.sh "$CONDA_PREFIX"
+          bash ../ci/setup-deps.sh "$CONDA_PREFIX"
           bash tools/android/bionic/build_deps.sh
           bash tools/android/bionic/build_gpu.sh
           "$GOW3_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded out/bionic/lib/libgow3gpu.so
@@ -103,17 +106,20 @@ jobs:
           abi(Path(os.environ['GOW3_NDK'])/'toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf',
               Path('out/thor-stability/original.so'), Path('out/thor-stability/baseline.so'))
           PY
-      - name: Apply only the command-copy candidate
+      - name: Apply the command-copy and allocation diagnostics changes
         run: |
           set -euo pipefail
           cpp=gpu/shadps4/video_core/amdgpu/liverpool.cpp
           hdr=gpu/shadps4/video_core/amdgpu/liverpool.h
+          buffer=gpu/shadps4/video_core/buffer_cache/buffer.cpp
           test "$(git -C ub2 hash-object "$cpp")" = f797332b5db3f11b867cbd89e131dae4866e2f92
           test "$(git -C ub2 hash-object "$hdr")" = 91804dda9c3bb2ff6410b9949e911be534b3d90f
+          test "$(git -C ub2 hash-object "$buffer")" = 4babd817496d4c729b42cd97b267c9b1a540d8ed
           cp "$cpp" "ub2/$cpp"
           cp "$hdr" "ub2/$hdr"
+          cp "$buffer" "ub2/$buffer"
           cp gpu/shim/thor_command_arena.h ub2/gpu/shim/
-          git -C ub2 diff -- "$cpp" "$hdr" > out/thor-stability/command-copy.patch
+          git -C ub2 diff -- "$cpp" "$hdr" "$buffer" > out/thor-stability/native-stability.patch
           cp gpu/shim/thor_command_arena.h out/thor-stability/
       - name: Rebuild candidate and retain all ABI checks
         shell: bash -el {0}
@@ -127,6 +133,7 @@ jobs:
           cp out/bionic/lib/libgow3gpu.so ../out/thor-stability/libgow3gpu.so
           cd ..
           grep -aFq 'THOR_COMMAND_COPY mode=' out/thor-stability/libgow3gpu.so
+          grep -aFq 'THOR_VULKAN_BUFFER_OOM bytes=' out/thor-stability/libgow3gpu.so
           python - <<'PY' | tee out/thor-stability/candidate-abi.txt
           import os, sys
           from pathlib import Path
@@ -138,7 +145,7 @@ jobs:
           git rev-parse HEAD > out/thor-stability/commit.txt
           git -C ub2 rev-parse HEAD > out/thor-stability/upstream-source.txt
           echo 'Experimental candidate, not hardware validated. No APK produced.' > out/thor-stability/status.txt
-          (cd out/thor-stability && sha256sum *.so command-copy.patch thor_command_arena.h > SHA256SUMS)
+          (cd out/thor-stability && sha256sum *.so native-stability.patch thor_command_arena.h > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: Thor-command-copy-candidate

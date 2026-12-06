@@ -17,12 +17,12 @@ SOURCES = (
 )
 NAMESPACES = ("home_", "popup_", "settings_", "framegen_", "nav_settings")
 # English is the base locale; pt-BR must override the exact same new keys.
-PLACEHOLDER = re.compile(r"%(?:[1-9][0-9]*\\$)?[dsf]")
+PLACEHOLDER = re.compile(r"%(?:[1-9][0-9]*\$)?[dsf]")
 
 def resources(locale):
-    file = RES / locale / "strings.xml"
-    root = ET.parse(file).getroot()
-    return {e.attrib["name"]: "".join(e.itertext()) for e in root.findall("string")}
+    return {element.attrib["name"]: "".join(element.itertext())
+            for resource in sorted((RES / locale).glob("*.xml"))
+            for element in ET.parse(resource).getroot().findall("string")}
 
 class LauncherLanguage217(unittest.TestCase):
     def test_base_and_ptbr_have_all_new_strings(self):
@@ -40,7 +40,7 @@ class LauncherLanguage217(unittest.TestCase):
         base, pt = resources("values"), resources("values-pt-rBR")
         for path in SOURCES:
             content = (JAVA / path).read_text(encoding="utf-8")
-            for name in re.findall(r"R\\.string\\.([A-Za-z0-9_]+)", content):
+            for name in re.findall(r"R\.string\.([A-Za-z0-9_]+)", content):
                 self.assertIn(name, base, (path, name))
                 if name.startswith(NAMESPACES):
                     self.assertIn(name, pt, (path, name))
@@ -49,7 +49,7 @@ class LauncherLanguage217(unittest.TestCase):
         for path in SOURCES:
             content = (JAVA / path).read_text(encoding="utf-8")
             # Literal accents in UI strings indicate text that bypasses resources.
-            literals = re.findall(r'"[^"\\n]*[ãõçáéíóúàâêôÃÕÇÁÉÍÓÚÀÂÊÔ][^"\\n]*"', content)
+            literals = re.findall(r'"[^"\n]*[ãõçáéíóúàâêôÃÕÇÁÉÍÓÚÀÂÊÔ][^"\n]*"', content)
             self.assertEqual([], literals, path)
 
     def test_language_override_recreates_with_english_or_ptbr_configuration(self):

@@ -14,7 +14,14 @@ cd "$work"
 configure() { cmake -G Ninja -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_BUILD_TYPE=Release "$@"; }
 
 echo "robin-map"
-git clone -q --depth 1 https://github.com/Tessil/robin-map.git
+if [[ -n ${GOW3_ROBIN_MAP_COMMIT:-} ]]; then
+    git init -q robin-map
+    git -C robin-map fetch -q --depth 1 https://github.com/Tessil/robin-map.git "$GOW3_ROBIN_MAP_COMMIT"
+    git -C robin-map checkout -q --detach FETCH_HEAD
+    test "$(git -C robin-map rev-parse HEAD)" = "$GOW3_ROBIN_MAP_COMMIT"
+else
+    git clone -q --depth 1 https://github.com/Tessil/robin-map.git
+fi
 configure -S robin-map -B robin-map/build
 ninja -C robin-map/build install
 

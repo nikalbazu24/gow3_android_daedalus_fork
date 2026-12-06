@@ -42,11 +42,19 @@ class Gow3IniTest {
     fun `write replaces existing key in place and keeps other lines`() {
         val dir = tempDir()
         val file = File(dir, "gow3.ini")
-        file.writeText("# header\nupscaler=fsr3\nfps_limit=60\n\nskip_intro=0\n")
-        val ok = Gow3Ini.write(file, mapOf("fps_limit" to "0"))
+        file.writeText("# header\nupscaler=fsr3\nfps_limit=60\n\nstale_readback=1\n")
+        val ok = Gow3Ini.write(file, mapOf("stale_readback" to "0"))
         assertTrue(ok)
         val content = file.readText()
-        assertEquals("# header\nupscaler=fsr3\nfps_limit=0\n\nskip_intro=0\n", content)
+        assertEquals("# header\nupscaler=fsr3\nfps_limit=60\n\nstale_readback=0\n", content)
+    }
+
+    @Test
+    fun `write normalizes legacy FPS input and synchronizes derived settings`() {
+        val file = File(tempDir(), "gow3.ini")
+        file.writeText("fps_limit=120\nengine_fps=120\nvsync=1\nskip_intro=0\n")
+        assertTrue(Gow3Ini.write(file, mapOf("fps_limit" to "0")))
+        assertEquals("fps_limit=60\nengine_fps=60\nvsync=0\nskip_intro=0\n", file.readText())
     }
 
     @Test

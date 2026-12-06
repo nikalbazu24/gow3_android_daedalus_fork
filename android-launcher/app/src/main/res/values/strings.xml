@@ -386,4 +386,9 @@
     <string name="about_license_missing">License notices are unavailable in this build.</string>
     <string name="popup_close">Close</string>
     <string name="fps_target_description">The engine and virtual VBlank follow the selected FPS. The screen shows only the frames its refresh rate allows.</string>
+    <string name="thor_game_lang_en" translatable="false">English</string>
+    <string name="thor_game_lang_es_es" translatable="false">Español (España)</string>
+    <string name="thor_game_lang_es_419" translatable="false">Español (Latinoamérica)</string>
+    <string name="thor_game_lang_pt_pt" translatable="false">Português (Portugal)</string>
+    <string name="thor_game_lang_pt_br" translatable="false">Português (Brasil)</string>
 </resources>

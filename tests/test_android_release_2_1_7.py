@@ -15,8 +15,9 @@ def read(path):
 class Release217(unittest.TestCase):
     def test_version(self):
         gradle=read("android-launcher/app/build.gradle.kts")
-        self.assertIn('versionName = "2.1.8-bionic"', gradle)
-        self.assertIn('versionCode = 2010800', gradle)
+        bionic = gradle.split('if (bionicRuntime) {', 1)[1].split('if (bionicUboTest)', 1)[0]
+        self.assertIn('versionName = "2.1.8-bionic"', bionic)
+        self.assertIn('versionCode = 2010801', bionic)
         # Every runtime/packaging check must use the same release name.
         # The first 2.1.8 APK compiled and signed, then failed here because
         # validate_apk.py, sign_apk.sh and package_runtime.py still said 2.1.6.
@@ -24,7 +25,8 @@ class Release217(unittest.TestCase):
         validator = read("tools/android/bionic/validate_apk.py")
         signer = read("tools/android/bionic/sign_apk.sh")
         packager = read("tools/android/bionic/package_runtime.py")
-        self.assertIn("versionName='" + expected + "'", validator)
+        self.assertIn("else '" + expected + "'", validator)
+        self.assertIn("versionName='{version}'", validator)
         self.assertIn("God-of-War-III-Daedalus-Fork-v" + expected + "-arm64.apk", signer)
         self.assertIn("'version':'" + expected + "'", packager)
         self.assertIn("'runtime_name':'daedalus-gow3-bionic-2.1.8'", packager)

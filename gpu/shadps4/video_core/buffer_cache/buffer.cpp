@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include "gow3_toggles.h"
@@ -36,6 +37,34 @@ std::string_view BufferTypeName(MemoryType type) {
         return "Invalid";
     }
 }
+
+namespace {
+void LogBufferOutOfDeviceMemory(VmaAllocator allocator, VkDeviceSize size, MemoryType type) {
+    const auto name = BufferTypeName(type);
+    std::fprintf(stderr, "THOR_VULKAN_BUFFER_OOM bytes=%llu type=%.*s\n",
+                 static_cast<unsigned long long>(size), static_cast<int>(name.size()), name.data());
+
+    const VkPhysicalDeviceMemoryProperties* properties = nullptr;
+    vmaGetMemoryProperties(allocator, &properties);
+    VmaBudget budgets[VK_MAX_MEMORY_HEAPS]{};
+    vmaGetHeapBudgets(allocator, budgets);
+    // Without the allocator's EXT_memory_budget flag, usage and budget are VMA
+    // estimates. Report them separately from the physical heap size and live allocations.
+    for (uint32_t index = 0; index < properties->memoryHeapCount; ++index) {
+        const auto& heap = properties->memoryHeaps[index];
+        const auto& budget = budgets[index];
+        std::fprintf(stderr,
+                     "THOR_VULKAN_HEAP index=%u size_bytes=%llu vma_budget_bytes=%llu "
+                     "vma_usage_bytes=%llu block_bytes=%llu allocation_count=%u\n",
+                     index, static_cast<unsigned long long>(heap.size),
+                     static_cast<unsigned long long>(budget.budget),
+                     static_cast<unsigned long long>(budget.usage),
+                     static_cast<unsigned long long>(budget.statistics.blockBytes),
+                     budget.statistics.allocationCount);
+    }
+    std::fflush(stderr);
+}
+} // namespace
 
 /// gow3: where the stream buffer lives (GOW3_STREAM_MEMORY). Every draw copies its small
 /// read-only buffers from guest memory into it on the Vulkan recording thread. "device"
@@ -146,8 +175,11 @@ void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
 
         const VkBufferCreateInfo buffer_ci_unsafe = static_cast<VkBufferCreateInfo>(buffer_ci);
         VkBuffer unsafe_buffer{};
-        VkResult result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &alloc_ci, &unsafe_buffer,
-                                          &allocation, out_alloc_info);
+        const VkResult result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &alloc_ci,
+                                                &unsafe_buffer, &allocation, out_alloc_info);
+        if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+            LogBufferOutOfDeviceMemory(allocator, buffer_ci_unsafe.size, mem_type);
+        }
         ASSERT_MSG(result == VK_SUCCESS, "Failed allocating buffer with error {}",
                    vk::to_string(vk::Result{result}));
         buffer = vk::Buffer{unsafe_buffer};

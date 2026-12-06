@@ -4,7 +4,8 @@
 
 Host: copiar más de 2 MiB por lote y en un envío, conservar datos/direcciones de
 envíos anteriores al crecer, mutar la fuente sin alterar copias, reutilizar entre
-lotes, rechazar presupuesto excedido sin invalidar datos y leer desde otro hilo.
+lotes, reutilizar huecos y bloques sin copias activas cuando se agota la reserva,
+rechazar presupuesto excedido sin invalidar datos y leer desde otro hilo.
 Ejecutar con ASan/UBSan/LeakSanitizer en GitHub. Exigir ABI tanto del baseline
 reconstruido como del candidato; todavía no es una prueba de GPU ARM64 real.
 
@@ -27,6 +28,15 @@ El interruptor activado vuelve al manejo anterior al reiniciar el juego, no al
 binario oficial completo. No atribuir un cambio de FPS al candidato con escenas
 o condiciones distintas. No repetir la variante legacy si el fallo ya es evidente.
 Evaluar glitches/memoria Vulkan de TurnipZ en una prueba posterior separada.
+
+Con el candidato que incluya la revisión previa a otra APK, cargar desde el
+minotauro con los ajustes de referencia. Para evaluar los glitches de magia,
+repetir el mismo efecto tras cambiar solo un interruptor de Compatibilidad gráfica
+y reiniciar el juego. Restaurar el ajuste anterior antes de probar el segundo.
+Registrar si reaparece el efecto, los FPS y los tiempos de fotograma de la misma
+escena. Si hay un cierre de memoria, conservar las líneas THOR_VULKAN_BUFFER_OOM
+y THOR_VULKAN_HEAP junto al resto del ZIP. Los tamaños de heaps y las estimaciones
+de VMA no equivalen a RAM disponible ni identifican qué heap rechazó la solicitud.
 
 ## Estado tras el ZIP 005402
 

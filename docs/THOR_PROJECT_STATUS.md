@@ -1,5 +1,60 @@
 # Thor — estado verificable
 
+## Revisión previa a otra APK
+
+El usuario confirma que una partida manual cargada en el minotauro inicia bien y
+que esa pelea ronda los 60 FPS. Es una referencia de esa escena según el usuario.
+La versión y el driver de esa observación no quedaron identificados en un ZIP nuevo.
+No se inició otra compilación de APK ni se cambió su versión o configuración por defecto.
+
+- La suite de Android corrige ocho fallos de pruebas reproducidos en la base.
+  Con Unicorn ARM64 disponible, las 180 pruebas pasan.
+- Dos casos sintéticos reproducen un agotamiento de la arena de comandos aunque
+  haya espacio reutilizable: huecos tras un envío grande y bloques retenidos de
+  lotes anteriores. La arena ahora reutiliza los huecos o libera solo bloques
+  que el lote actual todavía no usa. Conserva direcciones de copias activas,
+  comprobaciones de capacidad y presupuesto. Pruebas del host con ASan/UBSan
+  correctas. El mismo ejecutable de prueba compilado para Android ARM64 pasa
+  bajo QEMU.
+- La reserva Vulkan fallida registra tamaño solicitado, tipo de búfer, tamaño
+  de cada heap, estimaciones de VMA, bytes en bloques y número de asignaciones.
+  El analizador conserva esos datos por sesión. Los ZIP anteriores carecen de
+  esos campos y no permiten identificar la reserva fallida ni su causa.
+- Configuración de Thor incorpora interruptores en español para comprobar por
+  separado la lectura de datos del frame previo y la compilación asincrónica de
+  shaders. Se aplican al siguiente arranque. Se respetan ajustes guardados y no
+  se cambia la resolución, el límite de FPS ni el controlador.
+- El guardado rápido sigue sin captura y restauración del proceso AOT, buffers,
+  recursos Vulkan y audio. La carga manual funcional permite retomar la escena
+  para pruebas. Los estados rápidos siguen deshabilitados.
+
+Se compiló localmente la biblioteca nueva de la revisión 58467d62 sobre UB2
+a87b1894, con NDK 29.0.14206865 y robin-map 91362aa. Una versión anterior de
+robin-map omitía 13 exportaciones de plantillas en el primer intento. Con la
+revisión fijada, el binario nuevo conserva las 8.684 exportaciones originales,
+las dependencias dinámicas y el SONAME, sin nuevas importaciones fuertes.
+El binario contiene los marcadores de copias de comandos y reserva Vulkan.
+
+La prueba de sustitución confirma que el único cambio del payload Snapdragon
+es libgow3gpu.so. Pasaron las tres pruebas del instalador sobre JVM, incluida
+la actualización desde el runtime original conservando partida y configuración.
+La prueba usó las dos huellas nuevas en una copia temporal del instalador.
+Se mantienen las huellas y la firma de la APK alpha03 anterior.
+
+| Resultado local | SHA-256 |
+|---|---|
+| Biblioteca Snapdragon ARM64 | `63e22c0f9f5b7d9c32357da82090801630b1c44c983e6f4388560a187d908f58` |
+| Payload Snapdragon con esa biblioteca | `b2593ea05e61452f529b5f8973da0f6c0a1aa208c250f0a37c7f643299e67dea` |
+
+El workflow de revisión compila la biblioteca y la interfaz sin empaquetar una APK.
+La compilación local de la interfaz y las 57 pruebas JVM pasaron. Se corrigió
+una prueba antigua de gow3.ini para comprobar el comportamiento vigente de FPS
+y se verificó que desactivar la lectura de datos del fotograma anterior conserva
+el límite de 60 FPS. Las pruebas de estados rápidos verifican su almacenamiento.
+Una próxima APK requiere fijar esas huellas, comprobar actualización y firma del
+paquete completo y validar en el Odin. Los cierres de Poseidón y Vulkan, los fallos
+visuales y el guardado rápido conservan sus criterios de aceptación independientes.
+
 ## Implementación aislada: thor/stability-quicksave
 
 Continuación autorizada el 6 de diciembre. Rama nueva desde 7ac33491; android y

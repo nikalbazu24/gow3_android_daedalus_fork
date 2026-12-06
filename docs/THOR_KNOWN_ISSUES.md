@@ -1,11 +1,17 @@
 # Problemas conocidos
 
-- **Candidato de estabilidad todavía no instalado:** rama thor/stability-quicksave,
-  bloques de comandos con direcciones estables. Pruebas sanitizadas del host correctas;
-  El baseline conserva su ABI; el candidato compiló pero perdió un destructor
-  exportado. d9fe0475 conserva GpuQueue y supera ABI completo en 47608709666.
-  Hardware pendiente.
-  No afirmar que Poseidón ya esté corregido.
+- **Pruebas de Android:** la base 7ac33491 reproducía los ocho fallos de los
+  checks 47609629039 y 47609629084. Se actualizaron los contratos de drivers,
+  FEX/x86, cámara GSR2, controles, idioma, carga de trabajo y versión. Resultado
+  local: 180 aprobadas con Unicorn ARM64 disponible. La biblioteca nueva
+  pasó la verificación ABI. Sigue pendiente la validación en el Odin.
+
+- **Copias de comandos:** alpha03 pasó el ABI para la primera arena de bloques.
+  Ahora también se reutilizan los huecos y se liberan bloques no utilizados
+  por el lote actual cuando la reserva está llena. Las dos regresiones se
+  reproducen en el host sobre la versión anterior y pasan con la corrección.
+  El candidato ARM64 pasó sus pruebas de compatibilidad y su arena pasó bajo
+  QEMU. Pendiente comprobar en el Odin el cierre observado en Poseidón.
 - **Guardado rápido parcialmente preparado:** catálogo y almacenamiento en código,
   sin captura/restauración nativa. Botones deshabilitados; no hay estados del juego.
   Falta vista previa, control de savedata y durabilidad del directorio ante pérdida
@@ -22,8 +28,9 @@
 
 - **P0 vigente: cierre Vulkan al minotauro.** Alpha02 arranca y juega 556,591 s,
   luego falla una asignación de búfer con ErrorOutOfDeviceMemory y salida 23.
-  Causa de la asignación fallida todavía abierta; no confundir con falta de RAM
-  total. Controlador de esa prueba: TurnipZ v0.5.0. El contraste con automático
+  Controlador de esa prueba: TurnipZ v0.5.0. La instrumentación preparada
+  registra solicitud, tipo de búfer y estadísticas por heap en caso de fallo.
+  La causa de la asignación fallida sigue abierta. El contraste con automático
   también termina en un cierre, pero por una comprobación distinta del motor.
 - **P0 vigente: capacidad de copia DCB al combatir con Poseidón.** ZIP 005402,
   controlador automático/adreno7xx, 591,182 s: CopyCmdBuffers rechaza una copia
@@ -32,7 +39,8 @@
   No equivale a falta de memoria Vulkan ni autoriza eliminar la comprobación.
 - **Glitches:** usuario los observa al usar magia y cerca del minotauro; aún falta
   clasificar el defecto visual. Con el controlador incluido informa más glitches. No hay
-  evidencia suficiente para desactivar shaders asíncronos o readback por defecto.
+  evidencia suficiente para cambiar los valores por defecto. Los interruptores
+  de compatibilidad permiten comprobar cada ajuste por separado.
 
 - **P0: alpha01 no instala el runtime.** Confirmado en el ZIP de las 22:59:
   exige un host-check separado que la APK oficial integra en gow3-probe.

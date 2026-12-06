@@ -42,11 +42,22 @@ public:
         while (index < chunks_.size() &&
                source.size() > chunks_[index].capacity - chunks_[index].used) ++index;
         if (index == chunks_.size()) {
-            const std::size_t capacity = std::max(chunk_words_, source.size());
-            if (capacity > limit_words_ - allocated_words_) {
-                throw std::length_error("Command copy storage exceeds budget");
+            // A previous large submission may have skipped a smaller chunk
+            // with room for this copy.
+            for (std::size_t earlier = 0; earlier < cursor_; ++earlier) {
+                const auto& chunk = chunks_[earlier];
+                if (source.size() <= chunk.capacity - chunk.used) {
+                    index = earlier;
+                    break;
+                }
             }
-            // Construct off-list: allocation failure preserves all previous copies.
+        }
+        if (index == chunks_.size()) {
+            const std::size_t preferred_capacity = std::max(chunk_words_, source.size());
+            MakeRoom(source.size());
+            const std::size_t capacity = std::min(preferred_capacity, limit_words_ - allocated_words_);
+            index = chunks_.size();
+            // Allocation failure preserves every copy from the current batch.
             Chunk chunk{std::make_unique<std::uint32_t[]>(capacity), capacity, 0};
             chunks_.push_back(std::move(chunk));
             allocated_words_ += capacity;
@@ -71,6 +82,26 @@ public:
     std::size_t LimitWords() const noexcept { return limit_words_; }
 
 private:
+    void MakeRoom(std::size_t words) {
+        if (words <= limit_words_ - allocated_words_) return;
+
+        // Chunks with no copies in this batch are cached from retired work.
+        // Check that dropping them can satisfy the request before freeing any.
+        std::size_t reclaimable_words = 0;
+        for (const auto& chunk : chunks_) {
+            if (chunk.used == 0) reclaimable_words += chunk.capacity;
+        }
+        if (words > limit_words_ - allocated_words_ + reclaimable_words) {
+            throw std::length_error("Command copy storage exceeds budget");
+        }
+        std::erase_if(chunks_, [&](const auto& chunk) {
+            if (chunk.used != 0 || words <= limit_words_ - allocated_words_) return false;
+            allocated_words_ -= chunk.capacity;
+            return true;
+        });
+        cursor_ = 0;
+    }
+
     struct Chunk {
         std::unique_ptr<std::uint32_t[]> words;
         std::size_t capacity;

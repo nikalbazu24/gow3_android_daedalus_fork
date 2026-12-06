@@ -11,6 +11,23 @@ SPEC.loader.exec_module(ANALYSIS)
 
 
 class DiagnosticAnalysisTest(unittest.TestCase):
+    def test_vulkan_buffer_failure_keeps_request_and_allocator_estimates(self):
+        log = (
+            'UB2_GAME_START started_ms=1\n'
+            'THOR_VULKAN_BUFFER_OOM bytes=67108864 type=DeviceLocal\n'
+            'THOR_VULKAN_HEAP index=0 size_bytes=4294967296 vma_budget_bytes=3435973836 '
+            'vma_usage_bytes=3355443200 block_bytes=3355443200 allocation_count=61\n'
+            'STOP: GPU library assertion failed\n'
+        )
+        result = ANALYSIS.parse_game(log)
+        self.assertEqual(result['failure_reason'], 'gpu_buffer_allocation_failed')
+        self.assertEqual(result['failed_allocation_bytes'], 67108864)
+        self.assertEqual(result['vulkan_buffer_oom']['memory_type'], 'DeviceLocal')
+        self.assertEqual(result['vulkan_buffer_oom']['vma_heaps'][0]['allocation_count'], 61)
+        self.assertEqual(result['vulkan_buffer_oom']['vma_heaps'][0]['vma_budget_bytes'], 3435973836)
+        self.assertIsNone(result['gpu_heap_budget_bytes'])
+        self.assertIsNone(ANALYSIS.parse_game(log + 'UB2_GAME_START started_ms=2\n')['vulkan_buffer_oom'])
+
     def test_candidate_counters_are_observed_and_reset_with_the_session(self):
         log = ('UB2_GAME_START started_ms=1\n'
                'THOR_COMMAND_COPY mode=stable_chunks chunk_bytes=2097152 limit_bytes_per_arena=33554432\n'
