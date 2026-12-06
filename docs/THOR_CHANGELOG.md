@@ -11,8 +11,10 @@
   independiente. Identidad Thor grafito/ámbar, diez secciones y modo sencillo.
 - Exportación con JSON de dispositivo/configuración, versión, commit y logs tempranos.
 - Pruebas de integridad, aislamiento, traducción, exportación temprana y partidas.
-- APK compilada y firmada; 28 pruebas JVM correctas. Certificado independiente
+- APK compilada y firmada; 16 pruebas del host y 28 JVM correctas. Certificado independiente
   fijado para impedir una rotación silenciosa en futuras actualizaciones.
+- Entrega experimental: commit 32c80eec4dd228339ed700579d8712d886c968fb,
+  Actions 47594794477, artefacto 15963559067; trazabilidad completa en el estado.
 - Sin resultados de hardware ni mejoras de rendimiento declaradas.
 
 ## Historial conservado

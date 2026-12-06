@@ -15,6 +15,28 @@
 7. Revisar español, idioma del juego independiente, navegación táctil y D-pad,
    modo sencillo/avanzado, orientación y segunda apertura.
 
+## Evidencia mínima para cerrar el fallo ARM64
+
+Enviar el ZIP de Command Center inmediatamente después del intento, sin borrar
+cachés ni reiniciar la app antes de exportar. Indicar si Thor y Daedalus aparecen
+como aplicaciones separadas, si la compilación llegó a un porcentaje y si el
+juego mostró imagen. Si todavía existe 0.3, conservar también su ZIP del fallo;
+el archivo de las 14:32 ya revisado corresponde a una ejecución anterior correcta.
+
+| Evidencia de 0.4 | Qué permite distinguir |
+|---|---|
+| THOR_INSTALL / stage=runtime-install | Error de instalación/extracción frente a error del compilador |
+| THOR_AOT_INPUT / stage=game-access | Existencia y apertura real de eboot.bin en la microSD |
+| stage=process-start | Imposibilidad de iniciar shell/runner o localizar el runtime |
+| Salida de gow3-probe y host-check | Error de linker/CPU/capacidades antes de compilar |
+| UB2_AOT_EXIT, código y validated | Terminación real frente a caché ARM64 validada |
+| JSON de sesión + CSV/logs | Configuración, driver, versión y contexto de la prueba |
+
+No atribuir un código genérico al renderer sin esa evidencia. La referencia 0.4
+no reutiliza la caché de 0.3/Daedalus; la primera preparación puede tardar más.
+Los tests AOT del host usan imágenes sintéticas y procesos simulados: verifican
+selección regional, invalidación y puertas de lanzamiento, no ejecutan el juego.
+
 ## Rendimiento (solo tras aceptar recuperación)
 
 Comparar Daedalus, referencia Thor y un único experimento por APK. Mantener escena,

@@ -44,9 +44,10 @@ Los cambios de launcher y las pruebas quedan separados en commits.
 
 ## Coordinación
 
-Automatización `Continuidad Thor` (6b149b67419c8191b75d4b424ae19e31) pausada
-mientras esta sesión modifica la rama. No ejecutar builds idénticos en paralelo.
-Actualizar el objetivo antes de reactivarla. El éxito de CI no equivale a
+Automatización `Continuidad Thor` (6b149b67419c8191b75d4b424ae19e31) actualizada
+al objetivo 0.4 y pausada hasta incorporar la primera prueba de hardware.
+Antes de reactivarla, comprobar que ninguna sesión está editando la rama.
+No ejecutar builds idénticos en paralelo. El éxito de CI no equivale a
 funcionamiento en Odin 2 Portal ni demuestra mejoras de FPS.
 
 ## Validación de recuperación
@@ -63,8 +64,24 @@ funcionamiento en Odin 2 Portal ni demuestra mejoras de FPS.
   de juego e igualdad byte a byte de todos los componentes nativos con el original.
 - Certificado independiente fijado en tools/thor/independent-certificate.sha256:
   6e8871a4311d5c35d2dd04fdc7059c444359d618f053de4724f6f341b0179279.
-- Se prepara una última compilación con diálogos de permisos traducidos y
-  pruebas del idioma del juego independiente y del arranque por capacidades.
+- Compilación final **correcta**: [run 47594794477](https://github.com/nikalbazu24/gow3_android_daedalus_fork/actions/runs/47594794477),
+  commit **32c80eec4dd228339ed700579d8712d886c968fb**. Incluye los últimos
+  diálogos en español y el certificado fijado. Este es el commit dentro de la APK;
+  posteriores cambios solo de documentación no alteran el binario entregado.
+- **44 pruebas correctas:** 16 del host (traducción, selección de runtime,
+  integridad y AOT con fixtures sintéticos) + 28 JVM (logs, partidas y diagnóstico).
+  Resultados XML inspeccionados: 0 fallos, 0 errores y 0 omitidas.
+- APK final: Thor-0.4.0-alpha01-Independent.apk, 190.426.536 bytes.
+  SHA-256 **e64199eb4635b6a2b75d61cc0900551759c15a9285ece2a5b26577b518903b47**.
+  Certificado idéntico al fijado. applicationId, etiqueta y actividad lanzadora
+  comprobados dentro del artefacto; motor/JNI/drivers/scripts originales intactos.
+- Artefacto final APK **15963559067**, ZIP SHA-256
+  c81fc1d2ee57579ce342a0a299db09de8bfff87b77a23f0d3282cf3c032da6ec;
+  disponible en Actions hasta 5 de enero de 2027. Resultados **15964790359**,
+  ZIP SHA-256 10c068bd73ab856116bcc189a1f3900a0d4484f75c8bd69dc418503ba47a156b.
+  Ambos ZIP descargados y sus hashes comprobados; APK final preparada para entrega.
+- Rama principal android verificada sin cambios:
+  c09b82fbea4415490b7f19c5053cf7f84d1f9e2f.
 
 Pendientes: coexistencia física, arranque CUSA01623/microSD y revisión visual/control
 físico. No se ha probado en hardware. No se ha medido rendimiento nuevo.
