@@ -1,5 +1,50 @@
 # Thor — estado verificable
 
+## Arranque confirmado; cierre Vulkan en minotauro (6 de diciembre de 2026, Chile)
+
+Alpha02 **instala, compila ARM64 y ejecuta el juego en hardware**. ZIP
+Thor-Diagnostics-20261206-001515.zip, SHA-256
+82a0c60438ff1fe25dbf0fde3df104c9ffcb999b05b48281de461f504cbcb624.
+Commit de APK f61ce103, CUSA01623 01.00 desde microSD, Adreno 740, Android SDK 33.
+AOT validado en 48.484 ms; sesión de juego 556,591 s. El usuario confirma arranque,
+FPS superiores pero inestables, uso de GPU aproximadamente un 2 % menor y glitches
+al usar magia y cerca del minotauro. Son observaciones, no una comparación controlada.
+
+**Fallo inmediato confirmado:** `buffer.cpp:152 Create`, `ErrorOutOfDeviceMemory`
+al reservar un búfer, seguido de `STOP: GPU library assertion failed` y salida 23.
+No es un nuevo fallo de compilación AOT. No hay evidencia suficiente de fuga,
+presupuesto Vulkan agotado, fragmentación, tamaño excesivo ni culpabilidad del driver.
+La RAM disponible mínima del sistema es 4.192 MB decimales; no mide el presupuesto
+de asignación Vulkan. Temperatura de batería 29–32 °C, estado térmico Android 0:
+no son temperatura del SoC ni prueba de ausencia de limitaciones térmicas internas.
+
+110 intervalos de FPS: media no ponderada 50,887, mínimo de intervalo 35,2,
+máximo 60,2; peor frame reportado 200 ms. 110 muestras GPU: media 85,445 % y
+pico 99,6 %, incluyendo menús. El runtime sí aporta p99 de presentación por ventana
+(última 50,01 ms), pero no existe un p99 global calculable con estos resúmenes.
+720p interno/salida 1280×720; límite/engine/vblank efectivos 60 según runner.
+El snapshot inicial tenía engine_fps=120; el runner normalizó a 60, por lo que
+el registro efectivo prevalece sobre esa preferencia capturada antes del lanzamiento.
+
+Controlador confirmado por captura y log: **TurnipZ v0.5.0**, ZIP ID
+fc60f2012aae6dfafcb6f122641f86e24224d347b37ec00962b81729a8cbeed7.
+Siguiente prueba: misma alpha02, mismos ajustes y escena, cambiar solamente a
+**Automático** (Turnip v27 R2 incluido para Adreno 740). No borrar cachés/partidas,
+no cambiar simultáneamente shaders, resolución ni sincronización. Si parte desde
+un checkpoint distinto, registrar la diferencia y no tratarla como comparación idéntica.
+
+Se añade tools/analysis/thor_diagnostics.py: análisis reproducible, solo lectura,
+sin extraer ZIP y sin copiar rutas privadas al informe. Pruebas de clasificación,
+separación de sesiones y métricas ausentes/per-window en workflow propio; no recompila
+una APK idéntica. Alpha02 queda como referencia hasta obtener el contraste físico.
+
+Referencias técnicas:
+- https://docs.vulkan.org/refpages/latest/refpages/source/vkAllocateMemory.html
+- https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_memory_budget.html
+- https://github.com/AlexSanz0902/turnip-sd865-z/releases/tag/v0.5.0
+  El autor declara validación oficial de TurnipZ 0.5.0 en Eden y trabajo limitado
+  sobre glitches; eso justifica el contraste, no demuestra que cause este fallo.
+
 ## Corrección alpha02 (5 de diciembre de 2026, Chile)
 
 **Fallo alpha01 confirmado en hardware:** el ZIP Thor-Diagnostics-20261205-225935.zip
@@ -49,8 +94,8 @@ correctamente, sin modificar dependencias ni omitir controles.
 - Artefactos descargados: hashes, identidad, versión, firma fijada e igualdad de
   bytes nativos verificados. Las pruebas de instalación se incluyen junto a la APK.
 
-Nueva prueba física pendiente: superar runtime-install, preparar AOT y mostrar
-imagen del juego. El fallo histórico de 0.3 sigue sin confirmarse con un ZIP de
+La prueba del 6 de diciembre confirma instalación, AOT e imagen; el cierre Vulkan
+queda documentado en la sección vigente. El fallo histórico de 0.3 sigue sin confirmarse con un ZIP de
 aquella versión; la corrección actual se fundamenta en evidencia de alpha01.
 
 ## Historial de recuperación 0.4 alpha01 (5 de diciembre de 2026, Chile)
@@ -102,7 +147,7 @@ Los cambios de launcher y las pruebas quedan separados en commits.
 ## Coordinación
 
 Automatización `Continuidad Thor` (6b149b67419c8191b75d4b424ae19e31) actualizada
-al objetivo 0.4 y pausada mientras se valida el arranque de alpha02 en hardware.
+al objetivo 0.4 y pausada mientras se aísla el cierre de alpha02 en hardware.
 Antes de reactivarla, comprobar que ninguna sesión está editando la rama.
 No ejecutar builds idénticos en paralelo. El éxito de CI no equivale a
 funcionamiento en Odin 2 Portal ni demuestra mejoras de FPS.

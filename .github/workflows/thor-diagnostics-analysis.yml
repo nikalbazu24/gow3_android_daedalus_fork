@@ -1,0 +1,24 @@
+name: Thor diagnostic evidence tests
+on:
+  push:
+    branches: [thor/independent-edition]
+    paths:
+      - 'tools/analysis/thor_diagnostics.py'
+      - 'tests/test_thor_diagnostic_analysis.py'
+      - '.github/workflows/thor-diagnostics-analysis.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: thor-diagnostic-evidence
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_thor_diagnostic_analysis.py -v

@@ -15,3 +15,9 @@ THOR_EXPERIMENT_01.md, THOR_COMMAND_CENTER.md y las notas históricas de integra
 
 0.4: no continuar con optimizaciones del motor hasta recuperar el arranque.
 Se permite avanzar en traducción, pruebas, accesibilidad y documentación.
+
+6 de diciembre: arranque recuperado con alpha02. La prioridad de 0.4 pasa a
+estabilidad: cierre de asignación Vulkan en la escena del minotauro y glitches
+con magia. Se adelanta el diagnóstico de memoria por tratarse de un bloqueo real,
+sin declarar implementada la etapa 0.6. Antes de modificar el motor se compara
+TurnipZ 0.5.0 con el controlador incluido, conservando binarios y ajustes de alpha02.

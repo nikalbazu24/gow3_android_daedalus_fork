@@ -1,10 +1,18 @@
 # Problemas conocidos
 
+- **P0 vigente: cierre Vulkan al minotauro.** Alpha02 arranca y juega 556,591 s,
+  luego falla una asignación de búfer con ErrorOutOfDeviceMemory y salida 23.
+  Causa de la asignación fallida todavía abierta; no confundir con falta de RAM
+  total. Controlador de esa prueba: TurnipZ v0.5.0. Contraste con automático pendiente.
+- **Glitches:** usuario los observa al usar magia y cerca del minotauro; aún falta
+  clasificar el defecto visual y reproducirlo con el controlador incluido. No hay
+  evidencia suficiente para desactivar shaders asíncronos o readback por defecto.
+
 - **P0: alpha01 no instala el runtime.** Confirmado en el ZIP de las 22:59:
   exige un host-check separado que la APK oficial integra en gow3-probe.
   Corregido en el código de alpha02 mediante contratos y hashes específicos;
   reproducido antes y superado después en pruebas con ambos payloads reales.
-  Sigue pendiente confirmar el arranque del juego en hardware con alpha02.
+  Arranque del juego confirmado con alpha02 el 6 de diciembre; este bloqueo está cerrado.
 
 - **P0: ARM64 0.3 falla en Odin.** Causa sin confirmar: falta log de esa prueba.
   Referencia 0.4 compilada con runtime original y registros tempranos persistentes;
@@ -17,7 +25,8 @@
   dinámicos y herramientas avanzadas. Los logs nativos permanecen originales
   para preservar análisis automatizado; las licencias no se traducen.
 - **Métricas:** FPS por intervalo, peor frame y carga/frecuencia GPU solo si el
-  runtime los registra. No hay frametimes individuales ni 1% lows fiables.
+  runtime los registra. Hay p99 de presentación por ventana en logs nativos;
+  no hay frametimes individuales, p99 global ni 1% lows fiables.
   Temperatura de batería no es temperatura de SoC; corriente es del dispositivo.
   No se infieren CPU por núcleo, VRAM ni consumo exclusivo del juego.
 - **Firma experimental nueva:** 0.4 tiene su propia clave de prueba (no comercial).

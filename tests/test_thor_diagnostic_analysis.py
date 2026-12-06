@@ -1,0 +1,59 @@
+import importlib.util
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location('thor_diagnostics', ROOT/'tools/analysis/thor_diagnostics.py')
+ANALYSIS = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(ANALYSIS)
+
+
+class DiagnosticAnalysisTest(unittest.TestCase):
+    def test_observed_allocation_failure_is_not_generic_exit_23(self):
+        header = 'UB2_GAME_START started_ms=1000\n'
+        footer = '\nUB2_GAME_EXIT code=23 started_ms=1000 ended_ms=6000'
+        self.assertEqual(ANALYSIS.parse_game(header+footer)['failure_reason'], 'unknown_failure')
+        real = header+'GPU [Debug] <Critical> buffer.cpp:152 Create: Assertion Failed!\n'
+        real += 'Failed allocating buffer with error ErrorOutOfDeviceMemory\nSTOP: GPU library assertion failed'+footer
+        result = ANALYSIS.parse_game(real)
+        self.assertEqual(result['failure_reason'], 'gpu_buffer_allocation_failed')
+        self.assertEqual(result['session_duration_seconds'], 5)
+        self.assertIsNone(result['failed_allocation_bytes'])
+        self.assertIsNone(result['gpu_heap_budget_bytes'])
+
+    def test_new_session_does_not_inherit_old_failure_or_exit(self):
+        text = 'UB2_GAME_START started_ms=1\nFailed allocating buffer with error ErrorOutOfDeviceMemory\nSTOP: GPU library assertion failed\n'
+        text += 'UB2_GAME_START started_ms=2\nUB2_GAME_EXIT code=23 started_ms=1 ended_ms=3'
+        result = ANALYSIS.parse_game(text)
+        self.assertEqual(result['failure_reason'], 'unavailable')
+        self.assertIsNone(result['exit_code'])
+        self.assertFalse(result['device_memory_allocation_error_observed'])
+
+    def test_window_percentile_is_not_global_and_no_data_is_null(self):
+        result = ANALYSIS.parse_game('Frame stats: 35.2 FPS, worst frame 200.0 ms\nFrame pacing: median 16.67 ms, stddev 5.99 ms, p99 50.01 ms')
+        self.assertEqual(result['last_native_window_p99_ms'], 50.01)
+        self.assertIsNone(result['global_frametime_p99_ms'])
+        self.assertEqual(result['minimum_interval_fps'], 35.2)
+        self.assertIsNone(ANALYSIS.parse_game('')['minimum_interval_fps'])
+
+    def test_zip_report_keeps_only_current_session_and_no_raw_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary)/'diagnostics.zip'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('logs/android-game.log', 'UB2_GAME_START started_ms=10\nprivate path /storage/private/Name\nUB2_GAME_EXIT code=0 started_ms=10 ended_ms=1010')
+                archive.writestr('logs/thor-device-10.csv', 'session_started_ms,system_available_ram_bytes,battery_temp_c\n9,999,90\n10,1234,29\n10,1200,30\n')
+                archive.writestr('diagnostics/arm64-prepare.log', 'UB2_AOT_EXIT code=0 validated=true')
+                archive.writestr('diagnostics/device.json', '{"version":"0.4.0-alpha02","account":"do-not-export"}')
+            result = ANALYSIS.read_zip(path)
+            self.assertEqual(result['device_samples'], 2)
+            self.assertEqual(result['device_metrics']['system_available_ram_bytes']['min'], 1200)
+            self.assertEqual(result['failure_reason'], 'normal_exit')
+            self.assertTrue(result['aot_validated'])
+            self.assertNotIn('/storage/private', str(result))
+            self.assertNotIn('do-not-export', str(result))
+
+
+if __name__ == '__main__':
+    unittest.main()

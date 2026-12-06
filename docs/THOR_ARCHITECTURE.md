@@ -26,6 +26,13 @@ Command Center combina logs originales, CSV derivados y JSON de configuración,
 dispositivo, versión y commit. No identifica usuarios ni recopila partidas.
 Los datos derivados de intervalos se etiquetan como tales; no se inventan percentiles.
 
+El analizador tools/analysis/thor_diagnostics.py clasifica el error de asignación
+solo con evidencia explícita más la parada GPU, no a partir de salida 23 por sí sola.
+Reinicia métricas por sesión, ignora salidas históricas con otro ID y solo lee entradas
+conocidas del ZIP, con límite de tamaño. Exporta agregados sin rutas ni texto libre.
+El presupuesto Vulkan y tamaño de la reserva fallida permanecen no disponibles si
+el runtime no los registra; la RAM libre Android nunca sustituye esas métricas.
+
 ## Runtime y construcción
 
 stage_independent.py fija SHA-256 de APK oficial y exige igualdad byte a byte de

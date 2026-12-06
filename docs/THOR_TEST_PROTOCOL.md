@@ -1,5 +1,24 @@
 # Protocolo de prueba Thor
 
+## Contraste del cierre del minotauro — alpha02
+
+1. Conservar alpha02 y exportación existente. En Configuración → Controlador Vulkan,
+   tocar el nombre **TurnipZ v0.5.0**: es un desplegable. Seleccionar **Automático**.
+   Para esta Adreno 740 usa el Turnip v27 R2 incluido; no instalar otro ZIP.
+2. Iniciar de nuevo el juego. Mantener 720p, límite de 60, ventilación, modo de energía,
+   idioma, shaders/readback y demás opciones. No borrar cachés, datos o partidas.
+3. Repetir el uso de magia y el recorrido hacia el minotauro. Registrar si viene de
+   un checkpoint distinto y cuánto tiempo lleva jugando: pasar desde un punto cercano
+   no descarta un problema de acumulación durante una sesión larga.
+4. Exportar ZIP tanto si pasa como si se cierra. Confirmar en android-game.log
+   controlador efectivo, resultado y causa. No comparar FPS de distintas escenas.
+5. Si falla también con automático, conservar la evidencia y preparar instrumentación
+   de tamaño/tipo de asignación, heapBudget/heapUsage y número de asignaciones, antes
+   de modificar políticas de memoria. Nunca quitar WITHIN_BUDGET para ocultar el error.
+
+Analizar sin modificar el ZIP:
+`python tools/analysis/thor_diagnostics.py /ruta/al/diagnostico.zip`
+
 ## Recuperación 0.4 (antes de medir FPS)
 
 Para alpha02 ya teniendo alpha01: instalar encima como actualización, sin desinstalar,

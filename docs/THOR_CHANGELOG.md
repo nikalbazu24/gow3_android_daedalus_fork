@@ -1,5 +1,14 @@
 # Cambios de Thor
 
+## 6 de diciembre — validación física de alpha02 y diagnóstico
+
+- Arranque, acceso microSD CUSA01623 y compilación ARM64 confirmados.
+- Registrado cierre tras 9 min 16,6 s por fallo de asignación de búfer Vulkan;
+  glitches con magia/minotauro y controlador TurnipZ v0.5.0 identificados.
+- Analizador de ZIP reproducible y pruebas separadas de la compilación APK.
+- Alpha02 conserva su APK/commit y firma. No se declara una mejora comparativa
+  de rendimiento ni una solución del cierre antes del contraste físico.
+
 ## 0.4.0-alpha02 — corrección compilada; nueva prueba física pendiente
 
 - Corrige la incompatibilidad comprobada entre RuntimeInstaller y el host-check
