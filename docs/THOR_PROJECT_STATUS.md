@@ -1,5 +1,25 @@
 # Thor — estado verificable
 
+## Prioridad del usuario: retomar cerca del fallo sin repetir el recorrido
+
+6 de diciembre: el usuario solicita guardado rápido antes de continuar el contraste
+de controladores. Auditoría sobre d59a03ce: no se encontró una interfaz de captura
+y restauración del estado completo en el runtime ni en el launcher. `runtime_savedata.c`
+implementa archivos de partidas solicitados por el juego; `SaveManager`/`SaveArchive`
+exportan e importan esos archivos, sin guardar CPU, RAM ni recursos Vulkan.
+
+En el ZIP 001515 hay 11 llamadas `Start_AutoSaveHDD`, montajes de AUTOSAVE y escritura
+del icono, la última antes del cierre. No hay confirmación del contenido completo
+ni prueba de carga: estos mensajes no permiten anunciar «partida guardada».
+Primero comprobar si «Continuar»/«Cargar partida» recupera un punto cercano;
+pregunta enviada al usuario. Si vuelve al inicio o falla, inspeccionar un respaldo
+exportado por el usuario y el log de carga antes de repetir nueve minutos de juego.
+
+Guardado instantáneo pendiente de implementación; no se añadió un botón que solo
+copie archivos con ese nombre. El menú lateral no pausa los hilos del motor, así
+que tampoco autoriza una copia consistente mientras el juego escribe. Esta auditoría
+solo actualiza documentación; alpha02 conserva su APK, motor y partidas.
+
 ## Arranque confirmado; cierre Vulkan en minotauro (6 de diciembre de 2026, Chile)
 
 Alpha02 **instala, compila ARM64 y ejecuta el juego en hardware**. ZIP

@@ -21,3 +21,10 @@ estabilidad: cierre de asignación Vulkan en la escena del minotauro y glitches
 con magia. Se adelanta el diagnóstico de memoria por tratarse de un bloqueo real,
 sin declarar implementada la etapa 0.6. Antes de modificar el motor se compara
 TurnipZ 0.5.0 con el controlador incluido, conservando binarios y ajustes de alpha02.
+
+Prioridad posterior del usuario: facilitar la reanudación antes de repetir la prueba.
+Comprobar primero el autoguardado existente mediante «Continuar». Investigar la carga
+si obliga a volver al inicio. Guardado completo en cualquier instante: pendiente,
+requiere soporte nativo y validación de restauración; no se considera implementado
+mediante exportación/importación de archivos. Mantener esta investigación aislada
+de cambios de gráficos y no exigir otro recorrido largo antes de comprobar la carga.

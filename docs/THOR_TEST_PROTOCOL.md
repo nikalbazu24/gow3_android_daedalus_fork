@@ -1,5 +1,19 @@
 # Protocolo de prueba Thor
 
+## Antes de repetir el recorrido: comprobar la reanudación
+
+En alpha02, con los mismos ajustes y driver, elegir «Continuar» o «Cargar partida»
+en el menú del juego. Registrar si existe AUTOSAVE, dónde reaparece el personaje y
+si el punto está cerca del minotauro. Esta comprobación de carga no requiere repetir
+el recorrido. Evitar «Nueva partida» y conservar las partidas existentes.
+
+Si la carga vuelve al inicio o falla, volver al launcher y exportar las partidas
+desde Configuración → Partidas y registros y un nuevo ZIP de diagnóstico. La copia
+de partidas es un archivo privado que solo se solicita si es necesario investigar
+la carga; no incorporarlo al repositorio ni incluirlo automáticamente en diagnósticos.
+Los mensajes Start_AutoSaveHDD/montaje/icono prueban actividad, no que un checkpoint
+completo sea recuperable. No cambiar el driver hasta cerrar esta comprobación.
+
 ## Contraste del cierre del minotauro — alpha02
 
 1. Conservar alpha02 y exportación existente. En Configuración → Controlador Vulkan,

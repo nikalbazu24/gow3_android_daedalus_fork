@@ -19,6 +19,25 @@
 
 ## Preparación y diagnóstico
 
+### Partidas frente a guardado de estado completo
+
+`src/runtime_savedata.c` conecta las solicitudes del juego a directorios de savedata;
+no crea un checkpoint por orden del launcher. `SaveArchive.pack` conserva los archivos
+existentes, no el instante actual del juego. `GameActivity.openDrawer` redirige controles
+y muestra el menú; no detiene todos los hilos ni las escrituras del runtime.
+
+Un guardado de estado completo exige un contrato nativo adicional: detener y drenar
+coherentemente CPU/hilos/GPU, serializar memoria y sincronización, reconstruir recursos
+Vulkan/archivos/audio al cargar y validar compatibilidad de motor, juego y formato.
+Los binarios oficiales fijados por hash no exponen ese contrato al launcher. El trabajo
+debe ir aislado y demostrar restauración tras terminar el proceso, rechazo de estados
+incompatibles y conservación de las partidas antes de habilitar una opción al usuario.
+Una copia del último checkpoint es otra función y debe identificarse como tal; su
+consistencia requiere un guardado completado y ausencia garantizada de escritores,
+no solo abrir el menú, esperar un intervalo o detectar la creación de un icono.
+
+### Registro del arranque
+
 Arm64Preparation registra instalación, acceso al eboot, proceso, stderr, código
 real, validación y duración en files/thor-diagnostics, fuera del árbol que el
 instalador reemplaza. Solo autoriza jugar tras salida 0 y marcador de validación.

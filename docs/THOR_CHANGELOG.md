@@ -1,5 +1,14 @@
 # Cambios de Thor
 
+## 6 de diciembre — auditoría de guardado rápido (sin nueva APK)
+
+- Solicitud prioritaria del usuario: retomar cerca del minotauro tras un cierre.
+- Identificadas 11 solicitudes de autoguardado; carga y progreso aún sin confirmar.
+- Documentada la ausencia de un contrato de estado completo y el hecho de que
+  abrir el menú no detiene las escrituras del motor. Guardado rápido no implementado.
+- Protocolo actualizado para comprobar «Continuar» antes de repetir el recorrido;
+  motor, aplicación y partidas sin cambios en esta auditoría.
+
 ## 6 de diciembre — validación física de alpha02 y diagnóstico
 
 - Arranque, acceso microSD CUSA01623 y compilación ARM64 confirmados.

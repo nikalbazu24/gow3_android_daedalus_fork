@@ -1,5 +1,12 @@
 # Problemas conocidos
 
+- **Guardado rápido pendiente:** el runtime actual no ofrece captura/restauración
+  completa conectable al launcher. El usuario necesita evitar repetir el recorrido
+  del minotauro. Hay 11 solicitudes de autoguardado en el log, pero falta probar
+  «Continuar» y verificar el contenido de la partida si esa carga no recupera progreso.
+  Exportar un respaldo no guarda el instante actual; no presentar ambas funciones
+  como equivalentes ni copiar archivos durante escrituras activas.
+
 - **P0 vigente: cierre Vulkan al minotauro.** Alpha02 arranca y juega 556,591 s,
   luego falla una asignación de búfer con ErrorOutOfDeviceMemory y salida 23.
   Causa de la asignación fallida todavía abierta; no confundir con falta de RAM
