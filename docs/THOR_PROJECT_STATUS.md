@@ -37,6 +37,10 @@ Se añade tools/analysis/thor_diagnostics.py: análisis reproducible, solo lectu
 sin extraer ZIP y sin copiar rutas privadas al informe. Pruebas de clasificación,
 separación de sesiones y métricas ausentes/per-window en workflow propio; no recompila
 una APK idéntica. Alpha02 queda como referencia hasta obtener el contraste físico.
+Analizador y documentación: commit 6d46b6671d3b381aaac0ab5f9f5d04e26cd2346e;
+[Actions 47603011936](https://github.com/nikalbazu24/gow3_android_daedalus_fork/actions/runs/47603011936)
+correcto, 4 pruebas de regresión verificadas en los logs del job. La APK de la prueba
+física sigue siendo f61ce103; no se ha producido otra versión del motor.
 
 Referencias técnicas:
 - https://docs.vulkan.org/refpages/latest/refpages/source/vkAllocateMemory.html
