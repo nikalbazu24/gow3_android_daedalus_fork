@@ -1,6 +1,6 @@
 # Cambios de Thor
 
-## 0.4.0-alpha01 — recuperación en desarrollo
+## 0.4.0-alpha01 — recuperación experimental, pendiente de hardware
 
 - Paquete independiente com.thor.gow3.android; capacidades Bionic/AOT explícitas.
 - Runtime/JNI/driver original 3.0.0 conservado byte a byte para aislar regresiones.
@@ -11,6 +11,8 @@
   independiente. Identidad Thor grafito/ámbar, diez secciones y modo sencillo.
 - Exportación con JSON de dispositivo/configuración, versión, commit y logs tempranos.
 - Pruebas de integridad, aislamiento, traducción, exportación temprana y partidas.
+- APK compilada y firmada; 28 pruebas JVM correctas. Certificado independiente
+  fijado para impedir una rotación silenciosa en futuras actualizaciones.
 - Sin resultados de hardware ni mejoras de rendimiento declaradas.
 
 ## Historial conservado

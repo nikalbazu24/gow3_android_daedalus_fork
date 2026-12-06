@@ -9,6 +9,11 @@ import java.util.Locale;
 public final class UiText {
     private static final Map<String,String> ES = new LinkedHashMap<>();
     static {
+        ES.put("Frame generation state could not be written", "No se pudo guardar el estado de generación de fotogramas");
+        ES.put("Imported Lossless.dll required; engine remains off", "Se requiere Lossless.dll; el motor continúa desactivado");
+        ES.put("Bloodframe disabled", "Bloodframe desactivado");
+        ES.put("Off · 2x/3x/4x; changes apply live", "Desactivado · 2x/3x/4x; cambios durante el juego");
+        ES.put("× requested; verify FPS and status in this menu", "× solicitado; comprueba los FPS y el estado en este menú");
         ES.put("Android audio bridge could not start", "No se pudo iniciar el puente de audio de Android");
         ES.put("Game folder is unavailable. Return to the launcher and choose it again.", "La carpeta del juego no está disponible. Vuelve a Thor y selecciónala nuevamente.");
         ES.put("God of War III needs storage access to read the game folder.", "Thor necesita permiso de almacenamiento para leer la carpeta del juego.");
@@ -373,7 +378,7 @@ public final class UiText {
                 String key=entry.getKey();
                 if ((key.endsWith(": ") || key.endsWith("(")) && text.startsWith(key))
                     text=entry.getValue()+text.substring(key.length());
-                else if ((key.startsWith("). ") || key.startsWith(" raw ") || key.equals(" has no eboot.bin.")) && text.endsWith(key))
+                else if ((key.startsWith("). ") || key.startsWith(" raw ") || key.startsWith("× requested;") || key.equals(" has no eboot.bin.")) && text.endsWith(key))
                     text=text.substring(0,text.length()-key.length())+entry.getValue();
             }
         }

@@ -163,11 +163,11 @@ final class FrameGenDialog {
                     .putBoolean("framegen_fp16",half.isChecked()).apply();
                 if(applied!=null)applied.run();
             }
-            Toast.makeText(activity,!okay?"Frame generation state could not be written":
+            Toast.makeText(activity,UiText.get(activity,!okay?"Frame generation state could not be written":
                 value>0 && (!dll.isFile()||dll.length()==0)?
                 "Imported Lossless.dll required; engine remains off":
                 value>0?"Bloodframe "+value+"× requested; verify FPS and status in this menu":
-                "Bloodframe disabled",Toast.LENGTH_LONG).show();
+                "Bloodframe disabled"),Toast.LENGTH_LONG).show();
           }).show();
     }
     private boolean saveState(int multiplier,String flow,boolean performance,boolean fp16) {

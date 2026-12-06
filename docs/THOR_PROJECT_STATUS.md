@@ -49,8 +49,22 @@ mientras esta sesión modifica la rama. No ejecutar builds idénticos en paralel
 Actualizar el objetivo antes de reactivarla. El éxito de CI no equivale a
 funcionamiento en Odin 2 Portal ni demuestra mejoras de FPS.
 
-## Pendiente de validación
+## Validación de recuperación
 
-Compilación de la nueva APK y pruebas JVM, inspección del artefacto firmado,
-coexistencia física, arranque CUSA01623/microSD y revisión visual/control físico.
-No se ha probado en hardware. No se ha medido rendimiento nuevo.
+- Run 47593833490: falló al empaquetar JNI duplicado. El staging ahora verifica
+  los bridges presentes en el repositorio contra el original y evita duplicarlos.
+- Run 47594172545, commit 160e57843b749027583d1992f989060125b12800:
+  compilación y 28 pruebas JVM correctas (0 fallos, 0 omitidas). Artefacto APK
+  15963977264; resultados de pruebas 15964057057.
+- APK inicial firmada: applicationId com.thor.gow3.android, código 40001,
+  versión 0.4.0-alpha01; SHA-256
+  9232b1e3f2ad0a66f248a8230b2fe729b52afe99edffb24f83f300829f382e36.
+- Verificados firma, alineación de 16 KB, identidad, hashes, ausencia de archivos
+  de juego e igualdad byte a byte de todos los componentes nativos con el original.
+- Certificado independiente fijado en tools/thor/independent-certificate.sha256:
+  6e8871a4311d5c35d2dd04fdc7059c444359d618f053de4724f6f341b0179279.
+- Se prepara una última compilación con diálogos de permisos traducidos y
+  pruebas del idioma del juego independiente y del arranque por capacidades.
+
+Pendientes: coexistencia física, arranque CUSA01623/microSD y revisión visual/control
+físico. No se ha probado en hardware. No se ha medido rendimiento nuevo.

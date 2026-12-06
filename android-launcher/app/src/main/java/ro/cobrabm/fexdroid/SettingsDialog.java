@@ -189,7 +189,7 @@ final class SettingsDialog {
                 changed.put("android_fullscreen",which==1?"1":"0");
                 if(save(changed)) {dialog.dismiss();applied.run();}
                 else new AlertDialog.Builder(activity).setMessage(UiText.get(activity,"The settings could not be saved."))
-                    .setPositiveButton("OK",null).show();
+                    .setPositiveButton(UiText.get(activity,"OK"),null).show();
             }).setNegativeButton(UiText.get(activity,"Cancel"),null).show();
     }
 
@@ -410,7 +410,7 @@ final class SettingsDialog {
                 // The running game follows cheats.state (probe.c reads it): no restart.
                 boolean ok=save(changed) && writeCheatState(new File(file.getParentFile(),"cheats.state"),
                     toggles[0].isChecked(),toggles[1].isChecked());
-                android.widget.Toast.makeText(activity,ok ? "Cheats applied" : "The cheats could not be saved",
+                android.widget.Toast.makeText(activity,UiText.get(activity,ok ? "Cheats applied" : "The cheats could not be saved"),
                     android.widget.Toast.LENGTH_SHORT).show();
             }).show();
     }

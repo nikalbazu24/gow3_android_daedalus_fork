@@ -47,6 +47,7 @@ class SurfaceHolder {
 class Text { void setText(String text) {} }
 class UiText { static String get(GameActivity activity,String value) { return value; } }
 abstract class Context { abstract String getPackageName(); }
+class RuntimeVariant { static boolean enabled=true; static boolean bionic(){return enabled;} }
 class GpuDriverManager { ''' + supported + ''' }
 class RuntimeInstaller {
  static boolean fail;
@@ -82,10 +83,15 @@ class GameActivity extends Context {
   GameActivity ubo=new GameActivity(); ubo.packageName="com.gow3.android.bionic.ub2";
   ubo.startRuntime(ubo.surface); ubo.drain();
   assert ubo.bionicStarts==1 && ubo.xStarts==0;
+  RuntimeVariant.enabled=false;
   GameActivity linux=new GameActivity(); linux.packageName="com.gow3.android";
   linux.startRuntime(linux.surface); linux.drain();
   assert linux.xStarts==1 && linux.bionicStarts==0;
   linux.shmid=42; linux.startRuntime(linux.surface); assert linux.attachments==1;
+  RuntimeVariant.enabled=true;
+  GameActivity independent=new GameActivity(); independent.packageName="com.thor.gow3.android";
+  independent.startRuntime(independent.surface); independent.drain();
+  assert independent.bionicStarts==1 && independent.xStarts==0;
   GameActivity rotated=new GameActivity(); rotated.startRuntime(rotated.surface);
   rotated.surface.valid=false; rotated.drain(); assert rotated.bionicStarts==0;
   rotated.surface=new SurfaceHolder(); rotated.startRuntime(rotated.surface);

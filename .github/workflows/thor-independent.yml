@@ -7,6 +7,10 @@ on:
       - 'tools/thor/**'
       - 'tools/android/bionic/validate_apk.py'
       - 'tests/test_thor_independent.py'
+      - 'tests/test_android_game_language.py'
+      - 'tests/test_android_runtime_startup.py'
+      - 'tests/test_ub2_aot_launcher_gate.py'
+      - 'tests/test_ub2_aot_local.py'
       - '.github/workflows/thor-independent.yml'
   workflow_dispatch:
 permissions:
@@ -32,7 +36,9 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
       - name: Test recovery and localization contracts
-        run: python -m unittest discover -s tests -p test_thor_independent.py -v
+        env:
+          PYTHONPATH: tests
+        run: python -m unittest test_thor_independent test_android_game_language test_android_runtime_startup test_ub2_aot_launcher_gate test_ub2_aot_local -v
       - name: Download and verify the original recovery runtime
         run: |
           set -euo pipefail

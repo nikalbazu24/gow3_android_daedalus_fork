@@ -86,11 +86,9 @@ internal class GameFolderManager(private val activity: Activity) {
             if (!Environment.isExternalStorageManager()) {
                 pendingFolderKind = kind
                 AlertDialog.Builder(activity)
-                    .setTitle("Acesso à pasta do jogo")
-                    .setMessage("Para executar o jogo de uma pasta escolhida, " +
-                        "autorize o acesso aos arquivos deste aplicativo. " +
-                        "O jogo não será copiado.")
-                    .setPositiveButton("Permitir") { _, _ ->
+                    .setTitle(R.string.thor_folder_access)
+                    .setMessage(R.string.thor_folder_access_note)
+                    .setPositiveButton(R.string.popup_apply) { _, _ ->
                         try {
                             activity.startActivityForResult(
                                 Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -99,11 +97,11 @@ internal class GameFolderManager(private val activity: Activity) {
                         } catch (e: Exception) {
                             pendingFolderKind = null
                             AlertDialog.Builder(activity)
-                                .setMessage("Não foi possível abrir a permissão: ${e.message}")
-                                .setPositiveButton("OK", null).show()
+                                .setMessage(activity.getString(R.string.thor_permission_open_failed, e.message ?: activity.getString(R.string.unknown_error)))
+                                .setPositiveButton(R.string.dialog_ok, null).show()
                         }
                     }
-                    .setNegativeButton("Cancelar") { _, _ -> pendingFolderKind = null }
+                    .setNegativeButton(R.string.popup_cancel) { _, _ -> pendingFolderKind = null }
                     .show()
             } else {
                 showFolderDialog(kind)
@@ -144,9 +142,8 @@ internal class GameFolderManager(private val activity: Activity) {
                 showFolderDialog(pending ?: Kind.GAME)
             } else {
                 AlertDialog.Builder(activity)
-                    .setMessage("Acesso aos arquivos não autorizado. " +
-                        "Você ainda pode instalar um PKG ou escolher a pasta depois.")
-                    .setPositiveButton("OK", null).show()
+                    .setMessage(R.string.thor_permission_denied)
+                    .setPositiveButton(R.string.dialog_ok, null).show()
             }
             return
         }

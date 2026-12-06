@@ -24,7 +24,7 @@
   <string name="thor_isolation_note">Instalación independiente. Los datos de Daedalus permanecen en su aplicación. Selecciona la carpeta del juego e importa un respaldo de partidas solo si lo necesitas.</string>
   <string name="thor_session_metrics">Historial de sesión · los valores no disponibles aparecen como —</string>
   <string name="thor_graph_label">FPS por intervalo registrado</string>
-  <string name="thor_metrics_limits">Los indicadores durante el juego muestran datos en vivo. Esta pantalla lee la última sesión. No dispone de frametimes individuales, mínimos del 1 %, temperatura del SoC ni memoria de GPU. Los promedios por intervalo no sustituyen esas métricas.</string>
+  <string name="thor_metrics_limits" formatted="false">Los indicadores durante el juego muestran datos en vivo. Esta pantalla lee la última sesión. No dispone de frametimes individuales, mínimos del 1 %, temperatura del SoC ni memoria de GPU. Los promedios por intervalo no sustituyen esas métricas.</string>
   <string name="thor_saves_nav">Partidas guardadas</string>
   <string name="thor_drivers_nav">Controladores GPU</string>
   <string name="thor_performance_nav">Rendimiento</string>
@@ -32,4 +32,8 @@
   <string name="thor_info_nav">Información</string>
   <string name="thor_save_import_title">¿Restaurar respaldo de partidas?</string>
   <string name="thor_save_import_warning">Se reemplazarán solo las partidas de Thor, después de crear un respaldo obligatorio. No se accede a las partidas de Daedalus.</string>
+  <string name="thor_folder_access">Acceso a la carpeta del juego</string>
+  <string name="thor_folder_access_note">Permite el acceso a archivos para leer la carpeta elegida. El juego no se copiará.</string>
+  <string name="thor_permission_open_failed">No se pudo abrir la configuración de permisos: %1$s</string>
+  <string name="thor_permission_denied">No se concedió acceso a archivos. Puedes seleccionar la carpeta nuevamente más tarde.</string>
 </resources>
