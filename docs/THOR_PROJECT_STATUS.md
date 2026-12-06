@@ -1,5 +1,16 @@
 # Thor — estado verificable
 
+## THOR-QS-01 declarado urgente por el usuario
+
+6 de diciembre: el usuario confirma que probará «Continuar» mientras se incorpora
+guardado rápido como trabajo urgente, con interfaz y datos propios. Prioridad de 0.4
+junto a estabilidad y antes de optimizaciones nuevas. La solicitud se mantiene aunque
+funcione el autoguardado. Especificados panel propio, ranura rápida/manuales, metadatos,
+integridad, compatibilidad, historial y protocolo de restauración en los documentos
+de arquitectura, hoja de ruta y pruebas. Solo diseño/planificación en este cambio;
+la captura/restauración nativa sigue pendiente y no existe una nueva APK funcional
+con guardado rápido. Siguiente paso técnico: QS-1, prototipo del contrato nativo.
+
 ## Prioridad del usuario: retomar cerca del fallo sin repetir el recorrido
 
 6 de diciembre: el usuario solicita guardado rápido antes de continuar el contraste

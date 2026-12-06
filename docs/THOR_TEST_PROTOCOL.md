@@ -1,5 +1,31 @@
 # Protocolo de prueba Thor
 
+## THOR-QS-01: aceptación futura del guardado rápido
+
+Estas pruebas son requisitos; todavía no se han ejecutado ni superado.
+
+1. Contrato: capturar un estado coherente, terminar el proceso del juego, iniciar
+   otro y restaurar posición/progreso, imagen, audio, controles y sincronización.
+   Repetir en dos instantes distintos; una carga del AUTOSAVE no sustituye esta prueba.
+2. Archivos: simular falta de espacio, escritura corta, error de sincronización y
+   cierre durante captura/publicación. La generación anterior conserva sus hashes
+   y puede cargarse; los datos incompletos nunca se muestran como estado válido.
+3. Compatibilidad: rechazar formato, runtime, AOT, juego/región/actualización, driver
+   o componentes corruptos incompatibles antes de alterar la sesión. Error legible
+   y conservando partidas; no cambiar de controlador automáticamente para cargar.
+4. Partidas: comprobar hashes antes/después de guardar y de rechazos; un conflicto
+   entre savedata actual y el estado requiere flujo explícito con respaldo. Ninguna
+   prueba automática toca partidas reales; usar fixtures sintéticas en el host.
+5. UI: tarjeta correcta por ranura, fecha/tamaño reales, estados de progreso/error,
+   foco con mando, adaptación horizontal/vertical y español. No confirmar guardado
+   por un temporizador ni habilitar acciones con un motor que no ofrezca la capacidad.
+6. Hardware: crear estado antes de usar magia y cerca del minotauro; restaurar tras
+   cierre normal y tras el cierre problemático, repetir y exportar diagnósticos.
+   Registrar coste de guardado/carga, tamaño, pico de memoria y pausas. El host no
+   certifica la restauración ARM64/Vulkan. Empezar con el mismo motor/juego/driver.
+7. Diagnóstico: exportar solo metadatos operativos; verificar que el ZIP no contenga
+   RAM, vistas previas, estados o partidas. Guardar/cargar no modifica políticas GPU.
+
 ## Antes de repetir el recorrido: comprobar la reanudación
 
 En alpha02, con los mismos ajustes y driver, elegir «Continuar» o «Cargar partida»

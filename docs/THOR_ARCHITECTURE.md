@@ -36,6 +36,58 @@ Una copia del último checkpoint es otra función y debe identificarse como tal;
 consistencia requiere un guardado completado y ausencia garantizada de escritores,
 no solo abrir el menú, esperar un intervalo o detectar la creación de un icono.
 
+### THOR-QS-01: interfaz y datos del guardado rápido (diseño, no implementado)
+
+Acceso desde el menú dentro del juego y desde Partidas guardadas → Estados rápidos.
+Diseño Thor negro/grafito y ámbar, en español: panel amplio en horizontal, tarjetas
+adaptables a teléfono, foco visible y navegación D-pad/botones. Acciones principales
+«Guardar estado» y «Cargar estado»; una ranura rápida y tres manuales como alcance
+inicial. La carga de una tarjeta requiere selección explícita y aviso de pérdida del
+progreso actual no guardado. Atajo de mando configurable, desactivado inicialmente
+para no capturar combinaciones usadas por el juego; muestra siempre ranura y resultado.
+
+Cada tarjeta muestra vista previa cuando esté disponible, nombre editable, fecha/hora,
+tamaño, tiempo de sesión y compatibilidad. La ubicación narrativa solo se muestra si
+la proporciona el juego de forma verificable o como etiqueta escrita por el usuario;
+no deducir «minotauro» de una imagen. Detalles técnicos en un panel avanzado.
+
+Estados de interfaz: vacío, comprobando compatibilidad, preparando, guardando,
+guardado verificado, cargando, incompatible y error. «Guardado verificado» solo tras
+publicación íntegra y confirmación del runtime; no equivale a restauración física
+validada. Sin capacidad nativa, mostrar «No disponible con este motor» y deshabilitar
+acciones, sin indicar que un estado se creó. Mensajes claros para espacio insuficiente,
+interrupción, archivo incompleto e incompatibilidad. Duración y tamaño no se prometen.
+
+Almacenamiento propuesto: `files/thor-states/<title>/<slot>/<generation>/`, separado
+de savedata, shaders y AOT. Cada acción crea una generación nueva; publicar mediante
+rename atómico solo tras escribir, sincronizar y verificar. Mantener la generación
+anterior; sin borrado ni sustitución de partidas del usuario. Gestión de espacio
+con tamaño real y eliminación explícita desde la interfaz, nunca limpieza automática.
+Los estados pueden ocupar mucho espacio: comprobar el presupuesto antes de empezar
+y evitar duplicar toda la memoria residente durante la captura, especialmente ante
+el fallo de asignación actual. Medir este coste en el prototipo.
+
+| Datos del manifiesto propuesto | Uso |
+|---|---|
+| schema_version, state_id, slot_id, generation, created_at_utc, label | Identidad, historial y fecha presentada en hora local |
+| title_id, game_version, game_build_fingerprint | Compatibilidad de región, actualización y ejecutable; no incluir rutas privadas |
+| thor_version, commit, runtime_sha256, aot_build_id, state_abi | Rechazar motores/formatos incompatibles antes de modificar el proceso |
+| renderer_mode, driver_fingerprint, relevant_settings | Reproducibilidad y restricciones de restauración; no asumir portabilidad entre drivers |
+| session_elapsed_ms, payload_bytes, preview | Datos visibles; vista previa opcional almacenada localmente |
+| components: name, bytes, sha256; savedata_consistency | Integridad de cada componente y relación con partidas existentes |
+
+El contrato nativo debe detener productores, alcanzar un punto coherente y capturar
+CPU/hilos, memoria, sincronización, GPU y servicios. La restauración reconstruye los
+recursos externos y valida todo antes de permitir ejecución. Inventariar qué recursos
+del runtime oficial no pueden reconstruirse; no fijar offsets ni fingir que un volcado
+de RAM es suficiente. Primera compatibilidad: mismo juego, motor y driver exactos;
+ampliarla solo con evidencia. Si savedata cambió desde la captura, bloquear la carga
+hasta resolver el conflicto mediante un flujo explícito con respaldo, sin sobrescribirlo.
+
+Command Center registra operación, duración, bytes, resultado, formato y motivo de
+rechazo. No adjuntar automáticamente memoria, capturas ni partidas al ZIP de diagnóstico;
+los archivos de estado se mantienen privados y no se incorporan al repositorio.
+
 ### Registro del arranque
 
 Arm64Preparation registra instalación, acceso al eboot, proceso, stderr, código

@@ -1,5 +1,15 @@
 # Cambios de Thor
 
+## 6 de diciembre — guardado rápido elevado a urgente (especificación)
+
+- THOR-QS-01 incorporado a 0.4 por solicitud explícita, junto a estabilidad y antes
+  de nuevas optimizaciones. No depende de que funcione o no «Continuar».
+- Definidos interfaz Thor propia, ranura rápida y manuales, vista previa, fecha,
+  tamaño, historial, compatibilidad, formato de metadatos y protección de partidas.
+- Trabajo dividido en contrato nativo, almacenamiento, UI e integración; criterios
+  de prueba incluyen restaurar tras cerrar el proceso y sobrevivir a escrituras fallidas.
+- Sin implementación del guardado completo ni nueva APK en este cambio documental.
+
 ## 6 de diciembre — auditoría de guardado rápido (sin nueva APK)
 
 - Solicitud prioritaria del usuario: retomar cerca del minotauro tras un cierre.

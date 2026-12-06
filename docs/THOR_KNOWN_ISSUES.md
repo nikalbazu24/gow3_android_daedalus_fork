@@ -1,6 +1,8 @@
 # Problemas conocidos
 
-- **Guardado rápido pendiente:** el runtime actual no ofrece captura/restauración
+- **THOR-QS-01 — URGENTE, guardado rápido pendiente:** prioridad explícita del usuario,
+  con interfaz y metadatos propios especificados en THOR_ARCHITECTURE.md. Todavía
+  no implementado ni disponible en alpha02. El runtime actual no ofrece captura/restauración
   completa conectable al launcher. El usuario necesita evitar repetir el recorrido
   del minotauro. Hay 11 solicitudes de autoguardado en el log, pero falta probar
   «Continuar» y verificar el contenido de la partida si esa carga no recupera progreso.
