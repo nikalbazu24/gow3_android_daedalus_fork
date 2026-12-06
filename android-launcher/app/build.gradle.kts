@@ -6,9 +6,11 @@ plugins {
 val bionicRuntime = providers.gradleProperty("gow3Bionic").orNull == "true"
 val bionicUboTest = providers.gradleProperty("gow3BionicUboTest").orNull == "true"
 val thorIndependent = providers.gradleProperty("thorIndependent").orNull == "true"
+val thorNativeStability = providers.gradleProperty("thorNativeStability").orNull == "true"
 val thorCommit = providers.gradleProperty("thorCommit").orNull ?: "local-unversioned"
 require(thorCommit.matches(Regex("[a-zA-Z0-9-]{7,64}"))) { "Invalid Thor commit identifier" }
 require(!thorIndependent || (bionicRuntime && bionicUboTest)) { "Thor requires the native UB2 runtime" }
+require(!thorNativeStability || thorIndependent) { "The stability candidate requires Thor Independent" }
 
 android {
     namespace = "com.gow3.android"
@@ -42,12 +44,13 @@ android {
         buildConfigField("boolean", "BIONIC_RUNTIME", bionicRuntime.toString())
         buildConfigField("boolean", "NATIVE_AOT", (bionicRuntime && bionicUboTest).toString())
         buildConfigField("boolean", "THOR_INDEPENDENT", thorIndependent.toString())
+        buildConfigField("boolean", "THOR_NATIVE_STABILITY", thorNativeStability.toString())
         buildConfigField("String", "THOR_COMMIT", "\"$thorCommit\"")
         if (thorIndependent) {
             applicationId = "com.thor.gow3.android"
             manifestPlaceholders["appIcon"] = "@drawable/ic_thor"
-            versionCode = 40002
-            versionName = "0.4.0-alpha02"
+            versionCode = if (thorNativeStability) 40003 else 40002
+            versionName = if (thorNativeStability) "0.4.0-alpha03" else "0.4.0-alpha02"
             manifestPlaceholders["appLabel"] = "Thor — Performance Edition"
         }
     }

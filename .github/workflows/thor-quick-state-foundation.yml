@@ -1,11 +1,7 @@
 name: Thor quick-state storage and UI validation
 on:
-  push:
-    branches: [thor/stability-quicksave]
-    paths:
-      - 'android-launcher/**'
-      - 'tests/test_thor_independent.py'
-      - '.github/workflows/thor-quick-state-foundation.yml'
+  # Kept for original-runtime UI isolation. The alpha03 PR workflow now runs the
+  # same JVM suite as part of packaging; do not build both on each source edit.
   workflow_dispatch:
 permissions:
   contents: read

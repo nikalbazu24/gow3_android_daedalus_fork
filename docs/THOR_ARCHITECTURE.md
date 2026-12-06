@@ -8,11 +8,24 @@ los consumidores pueden leer bytes ya copiados mientras se añaden bloques. Subm
 reinicia solo metadatos, sin liberar ni escribir payloads. El siguiente productor
 debe pasar WaitGpuIdle antes de reutilizar memoria, como exige el contrato GNM previo.
 Presupuesto 32 MiB por arena DCB/CCB, almacenamiento retenido acotado para reutilización;
-no se declara óptimo ni validado en hardware. La alternativa legacy se conserva.
+no se declara óptimo ni validado en hardware. Las dos arenas viven al final de
+Liverpool; GpuQueue y los offsets anteriores quedan intactos. La alternativa legacy
+se conserva; la preferencia privada thor_legacy_command_copy solo se pasa al
+proceso Snapdragon en una compilación THOR_NATIVE_STABILITY. El log nativo
+confirma el modo efectivo; el diagnóstico distingue esa señal de la preferencia
+actual al exportar (que puede haber cambiado después de jugar).
 El workflow recompila primero a87b1894 sin cambios y aplica solo liverpool.cpp/.h y
 thor_command_arena.h; compara ambos binarios con el oficial mediante el validador
 ABI inalterado de 4cb1c157, hashes de origen y firma. No empaqueta automáticamente
-este candidato en la APK de referencia.
+este candidato en la APK de referencia. El empaquetador independiente de alpha03
+compara todas las entradas y metadatos del tar: solo puede variar libgow3gpu.so
+de Snapdragon y la suma del payload que lo contiene. Se fijan artefacto, origen,
+commit, hash GPU y hash del payload; se mantienen el ABI y el validador original
+de APK. No se admite un proveedor AOT por ausencia del helper: el instalador
+reconoce solo el nuevo digest exacto, con runner/probe originales y GPU fijado.
+La APK se construye en un PR en borrador hacia thor/independent-edition para
+restaurar su firma existente; no se fusiona ni modifica android. Si no está la
+clave o difiere el certificado, se detiene la entrega sin generar otra identidad.
 
 `ThorQuickStateStore` implementa un formato preliminar manifest.properties con
 identidades SHA-256 de juego/runtime/AOT/driver, ABI de estado y hash/tamaño del payload.

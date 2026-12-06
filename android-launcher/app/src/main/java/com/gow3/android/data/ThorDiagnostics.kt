@@ -19,7 +19,15 @@ internal object ThorDiagnostics {
             put("version", BuildConfig.VERSION_NAME)
             put("version_code", BuildConfig.VERSION_CODE)
             put("commit", BuildConfig.THOR_COMMIT)
-            put("runtime_baseline", "official-3.0.0-exact-native-bytes")
+            val stability = BuildConfig.THOR_NATIVE_STABILITY && !GpuDriverManager.useMaliRuntime(context)
+            put("runtime_baseline", if (stability) "ub2-command-copy-candidate" else "official-3.0.0-exact-native-bytes")
+            put("native_candidate_commit", if (stability) "d9fe0475b9771993400c749304d28431ddd61cbe" else JSONObject.NULL)
+            put("command_copy_preference", if (stability) {
+                if (context.getSharedPreferences("gow3", Context.MODE_PRIVATE)
+                    .getBoolean("thor_legacy_command_copy", false)) "legacy" else "stable_chunks"
+            } else "original-runtime")
+            put("command_copy_note", "preference at export; confirm effective session mode in THOR_COMMAND_COPY log")
+            put("quick_state_backend", "unavailable")
             put("manufacturer", Build.MANUFACTURER)
             put("model", Build.MODEL)
             put("android_sdk", Build.VERSION.SDK_INT)

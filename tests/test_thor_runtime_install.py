@@ -64,6 +64,11 @@ public class TestOfficialInstall {
   Files.createDirectories(save.getParent());
   Files.writeString(ini,"engine_fps=60\\ncustom_setting=keep\\n");
   Files.writeString(save,"keep-save-byte-for-byte");
+  if (args.length>3) {
+   Context original=new Context(new AssetManager(new File(args[3])));
+   assert RuntimeInstaller.ensure(original,files,s -> {});
+   assert Files.readString(save).equals("keep-save-byte-for-byte");
+  }
   // This reproduces alpha01's exact failure before any game path is consulted.
   assert RuntimeInstaller.ensure(context,files,s -> System.out.println(s));
   assert Files.readString(save).equals("keep-save-byte-for-byte");
@@ -84,7 +89,9 @@ public class TestOfficialInstall {
   rejected(validate,files,mali,digest,"non-executable probe");
   assert probe.toFile().setExecutable(true,false);
   // A matching marker cannot hide a modified host-check provider or its runner.
-  for (Path changed:new Path[]{runner,probe}) {
+  Path[] protectedFiles=args.length>3 ? new Path[]{runner,probe,
+    files.toPath().resolve("gow3port/arm64/lib/libgow3gpu.so")} : new Path[]{runner,probe};
+  for (Path changed:protectedFiles) {
    Files.write(changed,new byte[]{1},StandardOpenOption.APPEND);
    rejected(validate,files,mali,digest,"modified "+changed.getFileName());
    assert RuntimeInstaller.ensure(context,files,s -> {});
@@ -124,7 +131,7 @@ class OfficialRuntimeInstallTests(unittest.TestCase):
             if hashlib.file_digest(source, 'sha256').hexdigest() != APK_SHA256:
                 raise RuntimeError('Official APK hash mismatch')
 
-    def exercise(self, mali):
+    def exercise(self, mali, candidate=None):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             assets = work / 'assets'
@@ -134,6 +141,16 @@ class OfficialRuntimeInstallTests(unittest.TestCase):
                 for suffix in ('.sha256', '.payload'):
                     with apk.open('assets/'+asset+suffix) as source, (assets/(asset+suffix)).open('wb') as target:
                         shutil.copyfileobj(source, target)
+            upgrade_args = []
+            if candidate is not None:
+                receipt = json.loads((ROOT/'tools/thor/stability-runtime.json').read_text())
+                data = candidate.read_bytes()
+                self.assertEqual(hashlib.sha256(data).hexdigest(), receipt['payload_sha256'])
+                original_assets = work/'original-assets'
+                shutil.copytree(assets, original_assets)
+                (assets/'runtime.payload').write_bytes(data)
+                (assets/'runtime.sha256').write_text(receipt['payload_sha256']+'\n')
+                upgrade_args = [str(original_assets)]
             sources = dict(SOURCES)
             installer = ROOT / 'android-launcher/app/src/main/java/ro/cobrabm/fexdroid/RuntimeInstaller.java'
             sources['ro/cobrabm/fexdroid/RuntimeInstaller.java'] = installer.read_text().replace(
@@ -148,7 +165,7 @@ class OfficialRuntimeInstallTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=60)
             self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
             result = subprocess.run([self.java, '-ea', '-cp', str(classes), 'TestOfficialInstall',
-                str(work/'files'), str(assets), str(mali).lower()], capture_output=True, text=True, timeout=180)
+                str(work/'files'), str(assets), str(mali).lower(), *upgrade_args], capture_output=True, text=True, timeout=180)
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
             print(result.stdout.strip())
 
@@ -157,6 +174,10 @@ class OfficialRuntimeInstallTests(unittest.TestCase):
 
     def test_official_mali_installs_and_repairs_safely(self):
         self.exercise(True)
+
+    @unittest.skipUnless(os.environ.get('THOR_STABILITY_PAYLOAD'), 'candidate payload only in stability packaging job')
+    def test_pinned_candidate_updates_original_and_preserves_saves(self):
+        self.exercise(False, Path(os.environ['THOR_STABILITY_PAYLOAD']))
 
 
 if __name__ == '__main__':

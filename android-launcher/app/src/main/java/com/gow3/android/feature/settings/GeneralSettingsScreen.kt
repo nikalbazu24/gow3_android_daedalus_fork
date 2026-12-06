@@ -63,6 +63,9 @@ internal fun GeneralSettingsScreen(saves: SaveManager, logs: LogManager,
     var directGame by remember(context) {
         mutableStateOf(gameplayPrefs.getBoolean("launch_direct_game", false))
     }
+    var legacyCommandCopy by remember(context) {
+        mutableStateOf(gameplayPrefs.getBoolean("thor_legacy_command_copy", false))
+    }
     var mobileController by remember(context) {
         mutableStateOf(gameplayPrefs.getBoolean("controller_overlay", false))
     }
@@ -110,6 +113,20 @@ internal fun GeneralSettingsScreen(saves: SaveManager, logs: LogManager,
         Text(stringResource(R.string.settings_language_section), color = LauncherColors.gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         LanguageSetting(onChangeLanguage)
         GameLanguageSetting()
+
+        if (com.gow3.android.BuildConfig.THOR_NATIVE_STABILITY &&
+            !ro.cobrabm.fexdroid.GpuDriverManager.useMaliRuntime(context)) {
+            Text(stringResource(R.string.thor_stability_section), color = LauncherColors.gold,
+                fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            GameplayPreferenceSwitch(
+                stringResource(R.string.thor_stability_legacy_title),
+                stringResource(R.string.thor_stability_legacy_desc), legacyCommandCopy
+            ) { checked ->
+                if (gameplayPrefs.edit().putBoolean("thor_legacy_command_copy", checked).commit())
+                    legacyCommandCopy = checked
+                else showResult(context.getString(R.string.settings_save_failed))
+            }
+        }
 
         Text(stringResource(R.string.settings_gameplay_section), color = LauncherColors.gold,
             fontSize = 15.sp, fontWeight = FontWeight.Bold)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thor_stability_section">Estabilidad experimental</string>
+    <string name="thor_stability_legacy_title">Volver a las copias de comandos originales</string>
+    <string name="thor_stability_legacy_desc">Desactivado: prueba el nuevo manejo de comandos GPU para investigar el cierre en Poseidón. Activado: usa el manejo original, que conserva el límite detectado. Se aplica al iniciar nuevamente el juego. No garantiza más FPS ni corrige todos los glitches.</string>
+</resources>

@@ -12,15 +12,23 @@ shaders, readback, FPS ni sincronización. Coste de memoria/tiempo por medir en 
 Pruebas con AddressSanitizer/UBSan/LeakSanitizer correctas en host de GitHub. En este
 workspace LeakSanitizer no funciona bajo ptrace: se deshabilitó solo esa parte para
 la ejecución local, conservando ASan/UBSan; CI mantiene las tres comprobaciones.
-Compilación ARM64 y puerta ABI en Actions 47606714662; resultado aún pendiente.
+Primer ARM64 47606714662: Clang rechazó el constructor por defecto explícito;
+corregido en 25944a3e. Segundo 47607781434: compila, pero la puerta ABI detecta
+un destructor de std::array<GpuQueue,57> ausente; no se suprime la comprobación.
+d9fe0475 mantiene GpuQueue y todos los offsets previos de Liverpool, añade las
+arenas solo al final de Liverpool y vuelve a construir en 47608709666 (pendiente).
 
 Base de estados rápidos 4c9a12f7: catálogo Compose en Partidas, cuatro ranuras,
 datos de fecha/tamaño/versión/commit/formato/hash; almacenamiento privado independiente
 de savedata, generaciones nuevas, presupuesto de bytes, SHA-256 y publicación atómica.
 Backend nativo declarado no disponible; guardar/cargar deshabilitados. Pruebas de
 almacenamiento usan bytes sintéticos, no prueban la captura/restauración del juego.
-Validación de UI iniciada en Actions 47607206402; primer intento falló resolviendo
-foojay-resolver-convention 1.0.0 antes de compilar. No se ha generado APK para instalar.
+Primer intento de UI 47607206402 falló resolviendo foojay-resolver-convention 1.0.0
+antes de compilar. 47607477609 / 5be48919 supera compilación Compose, 27 tests JVM
+(8 de estados, 14 de partidas y 5 de recuperación), 6 contratos Python y verificación
+byte a byte del runtime original. Artefacto 15969559840 contiene solo resultados.
+No hay APK nueva distribuida. Empaquetado alpha03 en preparación con cambios
+nativos limitados al GPU Snapdragon, firma existente y reversión desde Configuración.
 
 ## Prueba con Automático: carga correcta y cierre en Poseidón
 

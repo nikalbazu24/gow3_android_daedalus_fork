@@ -2,7 +2,9 @@
 
 - **Candidato de estabilidad todavía no instalado:** rama thor/stability-quicksave,
   bloques de comandos con direcciones estables. Pruebas sanitizadas del host correctas;
-  ARM64/ABI y hardware pendientes. No afirmar que Poseidón ya esté corregido.
+  El baseline conserva su ABI; el candidato compiló pero perdió un destructor
+  exportado. d9fe0475 conserva GpuQueue y se está revalidando. Hardware pendiente.
+  No afirmar que Poseidón ya esté corregido.
 - **Guardado rápido parcialmente preparado:** catálogo y almacenamiento en código,
   sin captura/restauración nativa. Botones deshabilitados; no hay estados del juego.
   Falta vista previa, control de savedata y durabilidad del directorio ante pérdida

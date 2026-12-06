@@ -4,7 +4,10 @@
 
 - Rama thor/stability-quicksave: arenas DCB/CCB acotadas de dirección estable con
   diagnósticos y reversión legacy, probadas con sanitizadores del host.
-- Reconstrucción ARM64 desde fuente UB2 fijada y validación ABI del original intacta.
+- Baseline ARM64 reconstruido conserva los 8.684 símbolos. Candidato inicial
+  bloqueado por Clang y luego por un destructor exportado ausente; corregido el
+  constructor y conservado el layout original de GpuQueue. Nuevo ABI pendiente.
+- UI compilada; 27 pruebas JVM correctas. No equivalen a guardar/restaurar el juego.
 - Catálogo de cuatro ranuras y metadatos, publicación atómica por generaciones,
   validación de integridad/compatibilidad y rechazo de enlaces simbólicos.
 - Backend de estados completos aún ausente; no se habilita guardar/cargar ni se
