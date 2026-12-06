@@ -5,6 +5,9 @@
 **Fallo alpha01 confirmado en hardware:** el ZIP Thor-Diagnostics-20261205-225935.zip
 de la APK 32c80eec registra `THOR_AOT_EXCEPTION stage=runtime-install` a los 856 ms:
 `Runtime archive is incomplete: executable gow3port/arm64/bin/gow3-aot-host-check`.
+SHA-256 del ZIP: 81850bf6329b710403f7959c31b07a6a59e40368813c9c0d0552202cdff206dd.
+El sistema reporta fabricante AYN, modelo AYN Thor, SDK 33; conservar estos datos
+observados sin inferir de ellos el modelo comercial ni cambiar el objetivo del proyecto.
 La instalación falla antes de consultar eboot.bin, iniciar el runner o compilar AOT.
 Este ZIP no permite atribuir el fallo a microSD, driver, región o renderer.
 
@@ -26,10 +29,35 @@ cubierto en CI. No se ejecuta código ARM64 ni el juego en el host.
 
 VersionCode 40002, versión 0.4.0-alpha02, mismo applicationId y certificado que
 alpha01: instalar como actualización sin desinstalar ni borrar datos.
-Compilación y nueva prueba física pendientes. El fallo histórico de 0.3 sigue
-sin confirmarse con un ZIP de aquella versión.
 
-## Recuperación 0.4 (5 de diciembre de 2026, Chile)
+**APK compilada y verificada:** commit f61ce103351a412330378dd4f081e52a1ae260b6,
+[Actions 47596444487, intento 2](https://github.com/nikalbazu24/gow3_android_daedalus_fork/actions/runs/47596444487).
+El intento 1 pasó las 20 pruebas del host y falló resolviendo el complemento
+foojay-resolver-convention 1.0.0 de Gradle. El reintento del mismo commit terminó
+correctamente, sin modificar dependencias ni omitir controles.
+
+- **48 pruebas correctas:** 18 del host + 2 con payloads oficiales + 28 JVM.
+  Los XML JVM contienen 0 fallos, 0 errores y 0 omitidas.
+- APK Thor-0.4.0-alpha02-Independent.apk, 190.426.536 bytes;
+  SHA-256 **7dc06cc8ee346fc3f865e7e4598fc1192ef90c7fe4a11377061f5796261d6e89**.
+- Certificado conservado:
+  6e8871a4311d5c35d2dd04fdc7059c444359d618f053de4724f6f341b0179279.
+- Artefacto APK **15964769654**, ZIP SHA-256
+  097786b0698c8d8d30eb10d255b4fad1fcae292889c8c62c9b2531bd4c73952c.
+  Resultados JVM **15965371269**, ZIP SHA-256
+  2e45430536a62c68bab068035dc77a3a3c6aff61decac45ae5969f0cb88047d9.
+- Artefactos descargados: hashes, identidad, versión, firma fijada e igualdad de
+  bytes nativos verificados. Las pruebas de instalación se incluyen junto a la APK.
+
+Nueva prueba física pendiente: superar runtime-install, preparar AOT y mostrar
+imagen del juego. El fallo histórico de 0.3 sigue sin confirmarse con un ZIP de
+aquella versión; la corrección actual se fundamenta en evidencia de alpha01.
+
+## Historial de recuperación 0.4 alpha01 (5 de diciembre de 2026, Chile)
+
+Alpha01 queda sustituida para pruebas de arranque: la validación automatizada de
+esa entrega fue insuficiente para detectar la incompatibilidad documentada arriba.
+Los identificadores y resultados siguientes se conservan como trazabilidad histórica.
 
 Rama de trabajo: `thor/independent-edition`, basada en `thor/command-center`
 `9b1aebed267a76918d3352aec2d52cb9435a7212`. La rama `android` no se modifica.
@@ -74,7 +102,7 @@ Los cambios de launcher y las pruebas quedan separados en commits.
 ## Coordinación
 
 Automatización `Continuidad Thor` (6b149b67419c8191b75d4b424ae19e31) actualizada
-al objetivo 0.4 y pausada hasta incorporar la primera prueba de hardware.
+al objetivo 0.4 y pausada mientras se valida el arranque de alpha02 en hardware.
 Antes de reactivarla, comprobar que ninguna sesión está editando la rama.
 No ejecutar builds idénticos en paralelo. El éxito de CI no equivale a
 funcionamiento en Odin 2 Portal ni demuestra mejoras de FPS.
