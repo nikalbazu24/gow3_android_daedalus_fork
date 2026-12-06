@@ -104,6 +104,27 @@ conocidas del ZIP, con límite de tamaño. Exporta agregados sin rutas ni texto 
 El presupuesto Vulkan y tamaño de la reserva fallida permanecen no disponibles si
 el runtime no los registra; la RAM libre Android nunca sustituye esas métricas.
 
+El segundo fallo se clasifica como gpu_command_copy_capacity_exceeded solo ante
+el mensaje explícito DCB/CCB y la parada GPU; mantiene separado el error de reserva
+Vulkan. Si coexisten ambos mensajes, reporta múltiples firmas sin escoger una causa.
+Driver efectivo y resultados de carga se extraen del log de la sesión actual;
+la preferencia al exportar no prueba qué driver se ejecutó. No exportar nombres de
+ranuras ni rutas privadas. Solicitudes de autoguardado no equivalen a éxito.
+
+### Cierre DCB: objetivo de investigación nativa
+
+En a87b1894, Liverpool reserva 2 MiB por vector y acumula copias hasta SubmitDone.
+CopyCmdBuffers devuelve spans a esos vectores que ProcessGraphics/ProcessCeUpdate
+pueden seguir leyendo. Un simple reserve/resize con realocación puede invalidarlos;
+eliminar la comprobación o desactivar GOW3_COPY_GPU_BUFFERS no es una corrección.
+Antes de integrar: registrar capacidad, desplazamiento, solicitud, contador de lote
+y envíos pendientes; reproducir copia individual grande y varias copias acumuladas.
+Evaluar almacenamiento con direcciones estables y vida ligada al consumidor, con
+liberación al retiro seguro y límite de memoria explícito. Probar contenido de copias
+anteriores después de crecer, envíos suspendidos y límites de lote con sanitizadores.
+Recompilar la fuente UB2 trazada y pasar ABI/importaciones/hash/firma antes de probar
+en hardware. Esta descripción es un plan; no hay un parche nativo integrado todavía.
+
 ## Runtime y construcción
 
 stage_independent.py fija SHA-256 de APK oficial y exige igualdad byte a byte de

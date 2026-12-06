@@ -19,6 +19,9 @@ GPU = re.compile(r'UB2_GPU_SAMPLE source=\S+ busy_pct=([\d.]+).*?clock_hz=(\d+)'
 PACING = re.compile(r'Frame pacing: median ([\d.]+) ms, stddev ([\d.]+) ms, p99 ([\d.]+) ms')
 START = re.compile(r'UB2_GAME_START started_ms=(\d+)')
 END = re.compile(r'UB2_GAME_EXIT code=(-?\d+) started_ms=(\d+) ended_ms=(\d+)')
+COPY_CAPACITY = re.compile(r'^(dcb|ccb) copy buffer out of reserved space$')
+DRIVER = re.compile(r'^Bionic Vulkan selection: (adreno7xx|gen8|system|custom|mali)\b')
+LOAD_RESULT = re.compile(r'^load job result\s*:\s*0x([0-9a-fA-F]+)\s*$')
 MAX_ENTRY = 64 * 1024 * 1024
 
 
@@ -26,12 +29,18 @@ def parse_game(text):
     frames, gpu, pacing = [], [], []
     started = ended = code = None
     allocation_failure = gpu_stop = False
+    copy_capacity = set()
+    driver = None
+    load_successes = load_failures = autosave_requests = 0
     for line in text.splitlines():
         if match := START.search(line):
             started = int(match[1])
             ended = code = None
             frames, gpu, pacing = [], [], []
             allocation_failure = gpu_stop = False
+            copy_capacity = set()
+            driver = None
+            load_successes = load_failures = autosave_requests = 0
         if match := FRAME.search(line):
             frames.append(tuple(map(float, match.groups())))
         if match := GPU.search(line):
@@ -44,6 +53,17 @@ def parse_game(text):
             allocation_failure = True
         if 'STOP: GPU library assertion failed' in line:
             gpu_stop = True
+        if match := COPY_CAPACITY.fullmatch(line.strip()):
+            copy_capacity.add(match[1])
+        if match := DRIVER.match(line):
+            driver = match[1]
+        if match := LOAD_RESULT.fullmatch(line.strip()):
+            if int(match[1], 16) == 0:
+                load_successes += 1
+            else:
+                load_failures += 1
+        if 'SaveDataUtil::Start_AutoSaveHDD(' in line and line.endswith(' - starting'):
+            autosave_requests += 1
         if match := END.search(line):
             # A historical or mismatched exit must not terminate the current session.
             if started is not None and int(match[2]) == started:
@@ -52,7 +72,14 @@ def parse_game(text):
     if code == 0:
         reason = 'normal_exit'
     elif code is not None or gpu_stop:
-        reason = 'gpu_buffer_allocation_failed' if allocation_failure and gpu_stop else 'unknown_failure'
+        reason = 'unknown_failure'
+        if gpu_stop:
+            if allocation_failure and copy_capacity:
+                reason = 'multiple_gpu_failure_signatures'
+            elif allocation_failure:
+                reason = 'gpu_buffer_allocation_failed'
+            elif copy_capacity:
+                reason = 'gpu_command_copy_capacity_exceeded'
     return {
         'session_started_ms': started,
         'session_duration_seconds': (ended-started)/1000 if ended is not None and ended >= started else None,
@@ -60,6 +87,15 @@ def parse_game(text):
         'failure_reason': reason,
         'device_memory_allocation_error_observed': allocation_failure,
         'gpu_assertion_stop_observed': gpu_stop,
+        'command_copy_buffer_types': sorted(copy_capacity),
+        # The stock log has no offset/request/capacity counters. Do not inject a
+        # source-code default as if the device had measured its actual capacity.
+        'command_copy_capacity_bytes': None,
+        'runtime_driver_family': driver,
+        'successful_save_loads': load_successes,
+        'failed_save_loads': load_failures,
+        'autosave_requests': autosave_requests,
+        'autosave_completion_verified': None,
         'frame_intervals': len(frames),
         'mean_interval_fps': statistics.mean(f[0] for f in frames) if frames else None,
         'minimum_interval_fps': min((f[0] for f in frames), default=None),
@@ -73,7 +109,7 @@ def parse_game(text):
         'global_frametime_p99_ms': None,
         'gpu_heap_budget_bytes': None,
         'failed_allocation_bytes': None,
-        'limits': 'Intervals include menus/video; not gameplay FPS or 1% lows. Native p99 is per window, never a global percentile. Failure does not prove a driver bug, memory leak, or exhausted system RAM.',
+        'limits': 'Intervals include menus/video; not gameplay FPS or 1% lows. Native p99 is per window, never a global percentile. Failure does not prove a driver bug, memory leak, or exhausted system RAM. A load result does not identify the scene. Autosave requests do not verify completed or recoverable saves.',
     }
 
 

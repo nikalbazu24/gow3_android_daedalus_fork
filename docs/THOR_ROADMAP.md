@@ -3,6 +3,13 @@
 Consultar THOR_PROJECT_STATUS.md antes de continuar. Conservar docs/THOR_PERFORMANCE.md,
 THOR_EXPERIMENT_01.md, THOR_COMMAND_CENTER.md y las notas históricas de integración.
 
+Actualización física 6 de diciembre: carga manual confirmada y contraste de driver
+realizado. Automático muestra más glitches según el usuario y termina en Poseidón
+por límite de copias DCB, distinto de la reserva Vulkan fallida con TurnipZ. Próximo
+trabajo de estabilidad: instrumentar y reproducir vida/capacidad de comandos sin
+desactivar controles. No repetir pruebas largas idénticas ni promover Automático
+como solución. THOR-QS-01 sigue urgente e independiente de esta carga manual correcta.
+
 ## THOR-QS-01 — URGENTE: guardado rápido con interfaz y datos propios
 
 Prioridad explícita del usuario, confirmada el 6 de diciembre de 2026. Pertenece a

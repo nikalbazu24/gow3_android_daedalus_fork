@@ -1,5 +1,15 @@
 # Cambios de Thor
 
+## 6 de diciembre — carga validada y fallo DCB en Poseidón
+
+- Usuario y ZIP 005402 confirman carga manual; controlador efectivo adreno7xx/auto.
+- Cierre a los 591,182 s por capacidad de copia DCB, diferente del fallo de reserva
+  Vulkan previo. Menor FPS y más glitches comunicados; escenas no comparables.
+- Analizador distingue ambos fallos y registra driver/carga/autoguardado por sesión.
+  Siete pruebas locales correctas y reanálisis de ambos ZIP; no modifica el motor/APK.
+- Documentado límite de reserva y riesgo de invalidar spans al ampliar vectores;
+  queda pendiente instrumentación y corrección nativa con controles ABI completos.
+
 ## 6 de diciembre — guardado rápido elevado a urgente (especificación)
 
 - THOR-QS-01 incorporado a 0.4 por solicitud explícita, junto a estabilidad y antes

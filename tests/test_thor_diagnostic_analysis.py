@@ -11,6 +11,59 @@ SPEC.loader.exec_module(ANALYSIS)
 
 
 class DiagnosticAnalysisTest(unittest.TestCase):
+    def test_command_copy_capacity_is_not_vulkan_out_of_memory(self):
+        for kind in ('dcb', 'ccb'):
+            with self.subTest(kind=kind):
+                log = 'UB2_GAME_START started_ms=1000\n'
+                log += 'GPU [Debug] <Critical> liverpool.cpp:1836 CopyCmdBuffers: Assertion Failed!\n'
+                log += f'{kind} copy buffer out of reserved space\n'
+                log += 'STOP: GPU library assertion failed\n'
+                log += 'UB2_GAME_EXIT code=23 started_ms=1000 ended_ms=592182'
+                result = ANALYSIS.parse_game(log)
+                self.assertEqual(result['failure_reason'], 'gpu_command_copy_capacity_exceeded')
+                self.assertEqual(result['command_copy_buffer_types'], [kind])
+                self.assertFalse(result['device_memory_allocation_error_observed'])
+                self.assertIsNone(result['command_copy_capacity_bytes'])
+                self.assertEqual(result['session_duration_seconds'], 591.182)
+        # A reported limit without the GPU stop does not identify the cause of exit.
+        partial = 'UB2_GAME_START started_ms=1\ndcb copy buffer out of reserved space\nUB2_GAME_EXIT code=23 started_ms=1 ended_ms=2'
+        self.assertEqual(ANALYSIS.parse_game(partial)['failure_reason'], 'unknown_failure')
+
+    def test_save_load_and_driver_are_evidence_not_scene_or_autosave_success(self):
+        log = '''UB2_GAME_START started_ms=1
+Bionic Vulkan selection: custom (/private/driver.so)
+load job result : 0x0
+int SaveDataUtil::Start_AutoSaveHDD(args) - starting
+dcb copy buffer out of reserved space
+STOP: GPU library assertion failed
+UB2_GAME_START started_ms=2
+Bionic Vulkan selection: adreno7xx (/private/driver.so)
+Runtime: SaveDataDialog list (Load): 2 entries shown
+Runtime: SaveDataDialog list: chose PRIVATE-SLOT
+Runtime: save data 'PRIVATE-SLOT' mounted at /savedata0 (existing, read-only)
+load job result : 0x0
+load job result : 0x80000001
+int SaveDataUtil::Start_AutoSaveHDD(args) - starting
+int SaveDataUtil::Start_AutoSaveHDD(args) - starting
+'''
+        result = ANALYSIS.parse_game(log)
+        self.assertEqual(result['runtime_driver_family'], 'adreno7xx')
+        self.assertEqual(result['successful_save_loads'], 1)
+        self.assertEqual(result['failed_save_loads'], 1)
+        self.assertEqual(result['autosave_requests'], 2)
+        self.assertEqual(result['command_copy_buffer_types'], [])
+        self.assertIsNone(result['autosave_completion_verified'])
+        self.assertNotIn('/private', str(result))
+        self.assertNotIn('PRIVATE-SLOT', str(result))
+
+    def test_multiple_failure_signatures_do_not_choose_one_cause(self):
+        log = ('UB2_GAME_START started_ms=1\n'
+               'Failed allocating buffer with error ErrorOutOfDeviceMemory\n'
+               'dcb copy buffer out of reserved space\n'
+               'STOP: GPU library assertion failed\n'
+               'UB2_GAME_EXIT code=23 started_ms=1 ended_ms=2')
+        self.assertEqual(ANALYSIS.parse_game(log)['failure_reason'], 'multiple_gpu_failure_signatures')
+
     def test_observed_allocation_failure_is_not_generic_exit_23(self):
         header = 'UB2_GAME_START started_ms=1000\n'
         footer = '\nUB2_GAME_EXIT code=23 started_ms=1000 ended_ms=6000'

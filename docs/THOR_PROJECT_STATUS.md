@@ -1,5 +1,43 @@
 # Thor — estado verificable
 
+## Prueba con Automático: carga correcta y cierre en Poseidón
+
+6 de diciembre, ZIP Thor-Diagnostics-20261206-005402.zip, SHA-256
+6bc6fee1d06781214fa5432a410d39839b15c2edb40a1c79097887ba62ab35a6.
+Alpha02 f61ce103, misma región/versión CUSA01623 01.00, 720p y límite efectivo 60.
+El runtime confirma selección `adreno7xx` (preferencia `auto`). El usuario confirma
+que cargó correctamente una partida, observó menor media de FPS y más glitches,
+ventilador casi al 90 %, y se congeló a mitad de la batalla con Poseidón.
+El log registra dos entradas en el diálogo de carga y carga de una partida manual
+con `load job result : 0x0`; esto no verifica la carga de AUTOSAVE ni un savestate.
+
+Sesión 591,182 s (9 min 51,2 s), salida 23 por **otro fallo inmediato**:
+`liverpool.cpp:1836 CopyCmdBuffers`, `dcb copy buffer out of reserved space`,
+`STOP: GPU library assertion failed`. No aparece ErrorOutOfDeviceMemory en esta
+sesión. El fallo previo con TurnipZ fue una reserva Vulkan; ambos siguen abiertos.
+No atribuir ambos a una sola causa ni afirmar que el cambio de driver los resuelve.
+
+En fuente candidata UB2 a87b1894 y rama actual, ReserveCopyBufferSpace reserva
+2 MiB por vector DCB/CCB; CopyCmdBuffers comprueba capacidad frente a desplazamiento
+acumulado más solicitud. SubmitDone reinicia los desplazamientos. El runner oficial
+activa GOW3_COPY_GPU_BUFFERS=1. Falta medir capacidad real, solicitud, desplazamiento
+y envíos pendientes para determinar por qué se alcanza el límite. El tamaño de
+reserva del código no se introduce como una medición real en el informe del ZIP.
+
+117 intervalos: media 47,422 FPS, mínimo 32,6, máximo 60,2, peor frame 168,5 ms.
+116 muestras GPU: media 92,919 %, pico 99,3 %. Frente al ZIP anterior (50,887 FPS,
+85,445 % GPU), las escenas, carga de partida, duración, temperatura y ventilación
+no están controladas: no calcular una pérdida porcentual atribuible al driver.
+RAM disponible mínima 3.751 MB decimales, batería 32–35 °C, estado térmico Android 0;
+estos datos y el ventilador no identifican la temperatura del SoC ni prueban la causa.
+
+Se amplía el analizador con clasificación DCB/CCB, driver efectivo, resultados de
+carga y solicitudes de autoguardado por sesión. Siete pruebas locales correctas;
+las dos nuevas fallaron antes del cambio. Reanalizados ambos ZIP: conserva la
+clasificación del primero y distingue el segundo. No hay modificación de APK/motor
+ni corrección del cierre todavía. No solicitar otra repetición larga sin un cambio
+diagnóstico concreto. Guardado rápido THOR-QS-01 conserva su prioridad urgente.
+
 ## THOR-QS-01 declarado urgente por el usuario
 
 6 de diciembre: el usuario confirma que probará «Continuar» mientras se incorpora

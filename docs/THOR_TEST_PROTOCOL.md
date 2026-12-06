@@ -1,5 +1,16 @@
 # Protocolo de prueba Thor
 
+## Estado tras el ZIP 005402
+
+Carga manual correcta confirmada por usuario y `load job result : 0x0`.
+Contraste Automático ya realizado: cierre a mitad de Poseidón por capacidad DCB,
+no por el ErrorOutOfDeviceMemory anterior. No pedir otra pasada igual mientras no
+haya una corrección o instrumentación concreta. Conservar ambos ZIP y partidas.
+Los procedimientos anteriores quedan como referencia, no como prueba pendiente.
+Cuando exista un candidato nativo, probar primero estabilidad con la misma partida,
+driver, ajustes y recorrido del caso que se intenta corregir. El guardado rápido
+sigue pendiente de sus propias pruebas de captura/restauración.
+
 ## THOR-QS-01: aceptación futura del guardado rápido
 
 Estas pruebas son requisitos; todavía no se han ejecutado ni superado.
