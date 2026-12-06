@@ -6,7 +6,8 @@
   diagnósticos y reversión legacy, probadas con sanitizadores del host.
 - Baseline ARM64 reconstruido conserva los 8.684 símbolos. Candidato inicial
   bloqueado por Clang y luego por un destructor exportado ausente; corregido el
-  constructor y conservado el layout original de GpuQueue. Nuevo ABI pendiente.
+  constructor y conservado el layout original de GpuQueue. d9fe0475 supera
+  ARM64 y los 8.684 símbolos en 47608709666; artefacto 15970568279 fijado por hash.
 - UI compilada; 27 pruebas JVM correctas. No equivalen a guardar/restaurar el juego.
 - Catálogo de cuatro ranuras y metadatos, publicación atómica por generaciones,
   validación de integridad/compatibilidad y rechazo de enlaces simbólicos.

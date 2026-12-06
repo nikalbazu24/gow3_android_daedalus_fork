@@ -16,7 +16,10 @@ Primer ARM64 47606714662: Clang rechazó el constructor por defecto explícito;
 corregido en 25944a3e. Segundo 47607781434: compila, pero la puerta ABI detecta
 un destructor de std::array<GpuQueue,57> ausente; no se suprime la comprobación.
 d9fe0475 mantiene GpuQueue y todos los offsets previos de Liverpool, añade las
-arenas solo al final de Liverpool y vuelve a construir en 47608709666 (pendiente).
+arenas solo al final de Liverpool. Actions 47608709666 correcto: baseline y
+candidato conservan los 8.684 símbolos sin nuevas importaciones fuertes. Artefacto
+15970568279 verificado por SHA-256/CRC y sus sumas internas; procedencia y hashes
+GPU/payload fijados en tools/thor/stability-runtime.json. Aún no validado en hardware.
 
 Base de estados rápidos 4c9a12f7: catálogo Compose en Partidas, cuatro ranuras,
 datos de fecha/tamaño/versión/commit/formato/hash; almacenamiento privado independiente

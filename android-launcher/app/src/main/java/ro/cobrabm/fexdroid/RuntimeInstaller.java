@@ -81,7 +81,12 @@ public final class RuntimeInstaller {
         String official = mali
                 ? "57e7a9ea11d38fead3bf686d956ef2804bb2ea02cca7d1621abe9d37ddac2b87"
                 : "e03923f38334319aae0d2e85cc8bf0113d471103d0d2098098e48d30e95985e3";
-        if (official.equals(payloadDigest)) {
+        // Alpha03 replaces only the GPU. Its exact payload and GPU hashes are
+        // pinned after the ARM64 ABI gate; the original probe still checks AOT.
+        boolean stability = !mali && "15a356a16e868e7c01efdeb1f69145578fb9b2ee680b9840e740e3d7f770462b".equals(payloadDigest);
+        if (official.equals(payloadDigest) || stability) {
+            if (stability) requireDigest(root, "gow3port/arm64/lib/libgow3gpu.so",
+                    "855329f08fd8557871b0da6ea26f02be64b51f935c8b7e73272640e837a02a55");
             requireExecutable(root, "gow3port/arm64/bin/gow3-probe");
             requireDigest(root, "gow3port/run-bionic.sh", mali
                     ? "3b81c4f9d8dca37fa1216a28c9047d1faba3f4c321aac903f40324698cc2c4ce"

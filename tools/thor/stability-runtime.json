@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "run_id": 47608709666,
+  "artifact_id": 15970568279,
+  "artifact_sha256": "165beb8c71a5a80fb23561c40fe9312fd8c002a6924764890b300ec7bc1d7887",
+  "native_commit": "d9fe0475b9771993400c749304d28431ddd61cbe",
+  "upstream_source": "a87b1894d4ddb8c424aa160bc679dd196f6313ea",
+  "upstream_apk_sha256": "69d5bbcbdc41663a98ecfb5cc0dc081742f1a26263fad6692ce0a51d666bea2a",
+  "gpu_sha256": "855329f08fd8557871b0da6ea26f02be64b51f935c8b7e73272640e837a02a55",
+  "payload_sha256": "15a356a16e868e7c01efdeb1f69145578fb9b2ee680b9840e740e3d7f770462b",
+  "abi_original_exports_preserved": 8684,
+  "new_strong_imports": 0,
+  "hardware_validated": false
+}

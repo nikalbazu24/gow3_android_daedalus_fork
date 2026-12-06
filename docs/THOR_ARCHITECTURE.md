@@ -69,6 +69,14 @@ Vulkan/archivos/audio al cargar y validar compatibilidad de motor, juego y forma
 Los binarios oficiales fijados por hash no exponen ese contrato al launcher. El trabajo
 debe ir aislado y demostrar restauración tras terminar el proceso, rechazo de estados
 incompatibles y conservación de las partidas antes de habilitar una opción al usuario.
+La auditoría adicional confirma que libgow3cpu.so oficial exporta guest_cpu_fiber_save
+y operaciones de fibra, pero no un contrato de estado completo. Guardar contexto de
+una fibra no serializa GPU, hilos, memoria, archivos ni audio. El árbol cpu/ de esta
+rama contiene el backend FEX; el AOT usado por la APK se incorpora como binario
+fijado mediante stage_ub2_aot.py. Para QS-1 se debe recuperar/verificar la fuente
+correspondiente del backend AOT y ampliar un protocolo cooperativo, sin sustituirlo
+por FEX ni asumir que guest_cpu_signal_regs permite reanudar una sesión nueva.
+
 Una copia del último checkpoint es otra función y debe identificarse como tal; su
 consistencia requiere un guardado completado y ausencia garantizada de escritores,
 no solo abrir el menú, esperar un intervalo o detectar la creación de un icono.
