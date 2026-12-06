@@ -6,7 +6,7 @@
 6bc6fee1d06781214fa5432a410d39839b15c2edb40a1c79097887ba62ab35a6.
 Alpha02 f61ce103, misma región/versión CUSA01623 01.00, 720p y límite efectivo 60.
 El runtime confirma selección `adreno7xx` (preferencia `auto`). El usuario confirma
-que cargó correctamente una partida, observó menor media de FPS y más glitches,
+que cargó correctamente una partida desde el minotauro, observó menor media de FPS y más glitches,
 ventilador casi al 90 %, y se congeló a mitad de la batalla con Poseidón.
 El log registra dos entradas en el diálogo de carga y carga de una partida manual
 con `load job result : 0x0`; esto no verifica la carga de AUTOSAVE ni un savestate.
@@ -37,6 +37,15 @@ las dos nuevas fallaron antes del cambio. Reanalizados ambos ZIP: conserva la
 clasificación del primero y distingue el segundo. No hay modificación de APK/motor
 ni corrección del cierre todavía. No solicitar otra repetición larga sin un cambio
 diagnóstico concreto. Guardado rápido THOR-QS-01 conserva su prioridad urgente.
+
+La aclaración del usuario confirma que retomó desde el minotauro y avanzó hasta
+mitad de Poseidón: se puede recuperar ese progreso con la partida manual existente.
+No es el mismo recorrido del primer ZIP y no demuestra que se haya corregido el
+fallo anterior. El guardado rápido sigue siendo una función distinta y urgente.
+
+Analizador actualizado en 62cb4839e8a5f231aea79986ffe5169316d60b89;
+[Actions 47605984141](https://github.com/nikalbazu24/gow3_android_daedalus_fork/actions/runs/47605984141)
+correcto, siete pruebas verificadas en los logs del job. No recompila una APK idéntica.
 
 ## THOR-QS-01 declarado urgente por el usuario
 

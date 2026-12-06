@@ -2,7 +2,7 @@
 
 ## Estado tras el ZIP 005402
 
-Carga manual correcta confirmada por usuario y `load job result : 0x0`.
+Carga manual desde el minotauro confirmada por usuario y `load job result : 0x0`.
 Contraste Automático ya realizado: cierre a mitad de Poseidón por capacidad DCB,
 no por el ErrorOutOfDeviceMemory anterior. No pedir otra pasada igual mientras no
 haya una corrección o instrumentación concreta. Conservar ambos ZIP y partidas.
