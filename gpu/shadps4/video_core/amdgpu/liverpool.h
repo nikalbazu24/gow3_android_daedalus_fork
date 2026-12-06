@@ -105,8 +105,8 @@ public:
         std::scoped_lock lk{submit_mutex};
         mapped_queues[GfxQueueId].ccb_buffer_offset = 0;
         mapped_queues[GfxQueueId].dcb_buffer_offset = 0;
-        mapped_queues[GfxQueueId].thor_dcb.ResetForNextBatch();
-        mapped_queues[GfxQueueId].thor_ccb.ResetForNextBatch();
+        thor_dcb.ResetForNextBatch();
+        thor_ccb.ResetForNextBatch();
         submit_done = true;
         submit_cv.notify_one();
     }
@@ -261,8 +261,6 @@ private:
         std::atomic<u32> ccb_buffer_offset;
         std::vector<u32> dcb_buffer;
         std::vector<u32> ccb_buffer;
-        Thor::CommandArena thor_dcb;
-        Thor::CommandArena thor_ccb;
         std::queue<Task::Handle> submits{};
         ComputeProgram cs_state{};
     };
@@ -312,6 +310,11 @@ private:
     u32 gpu_tid{};
 #endif
     s32 curr_qid{-1};
+    // Only graphics submissions use copies. Keep GpuQueue and all pre-existing
+    // Liverpool member offsets unchanged; the original array destructor is ABI-visible.
+    // The destructor body joins process_thread before these arenas are destroyed.
+    Thor::CommandArena thor_dcb;
+    Thor::CommandArena thor_ccb;
 };
 
 } // namespace AmdGpu
