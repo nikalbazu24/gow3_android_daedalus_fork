@@ -21,6 +21,7 @@
 #include "common/slot_vector.h"
 #include "common/types.h"
 #include "common/unique_function.h"
+#include "thor_command_arena.h"
 #include "video_core/amdgpu/cb_db_extent.h"
 #include "video_core/amdgpu/regs.h"
 
@@ -104,6 +105,8 @@ public:
         std::scoped_lock lk{submit_mutex};
         mapped_queues[GfxQueueId].ccb_buffer_offset = 0;
         mapped_queues[GfxQueueId].dcb_buffer_offset = 0;
+        mapped_queues[GfxQueueId].thor_dcb.ResetForNextBatch();
+        mapped_queues[GfxQueueId].thor_ccb.ResetForNextBatch();
         submit_done = true;
         submit_cv.notify_one();
     }
@@ -170,8 +173,18 @@ public:
         GpuQueue& gfx_queue = mapped_queues[GfxQueueId];
         std::scoped_lock lk(gfx_queue.m_access);
         constexpr size_t GfxReservedSize = 2_MB >> 2;
-        gfx_queue.ccb_buffer.reserve(GfxReservedSize);
-        gfx_queue.dcb_buffer.reserve(GfxReservedSize);
+        if (!UseThorCommandArena()) {
+            gfx_queue.ccb_buffer.reserve(GfxReservedSize);
+            gfx_queue.dcb_buffer.reserve(GfxReservedSize);
+        }
+    }
+
+    static bool UseThorCommandArena() {
+        static const bool enabled = [] {
+            const char* legacy = std::getenv("GOW3_THOR_LEGACY_COMMAND_COPY");
+            return !(legacy && legacy[0] == '1');
+        }();
+        return enabled;
     }
 
     inline ComputeProgram& GetCsRegs() {
@@ -248,6 +261,8 @@ private:
         std::atomic<u32> ccb_buffer_offset;
         std::vector<u32> dcb_buffer;
         std::vector<u32> ccb_buffer;
+        Thor::CommandArena thor_dcb;
+        Thor::CommandArena thor_ccb;
         std::queue<Task::Handle> submits{};
         ComputeProgram cs_state{};
     };

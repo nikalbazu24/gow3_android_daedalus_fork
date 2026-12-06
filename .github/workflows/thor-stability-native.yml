@@ -1,0 +1,155 @@
+name: Thor command-copy stability candidate
+on:
+  push:
+    branches: [thor/stability-quicksave]
+    paths:
+      - 'gpu/shim/thor_command_arena.h'
+      - 'gpu/shadps4/video_core/amdgpu/liverpool.cpp'
+      - 'gpu/shadps4/video_core/amdgpu/liverpool.h'
+      - 'tests/test_thor_command_arena.cpp'
+      - '.github/workflows/thor-stability-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: thor-stability-native
+  cancel-in-progress: false
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise stable copies with address, undefined and leak checks
+        run: |
+          mkdir -p out/thor-stability-tests
+          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g -pthread -Igpu/shim tests/test_thor_command_arena.cpp -o out/thor-stability-tests/arena
+          out/thor-stability-tests/arena | tee out/thor-stability-tests/result.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Thor-command-arena-tests
+          path: out/thor-stability-tests/result.txt
+  gpu:
+    needs: host
+    if: github.ref == 'refs/heads/thor/stability-quicksave'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      GOW3_JOBS: '3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4cb1c157801a09b75a6c16b7821ba476affaae9d
+          path: abi-validator
+          persist-credentials: false
+      - name: Checkout traced UB2 source
+        uses: actions/checkout@v4
+        with:
+          repository: erickmendes22/gow3_android_daedalus_fork
+          ref: a87b1894d4ddb8c424aa160bc679dd196f6313ea
+          path: ub2
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;29.0.14206865 build-tools;36.0.0'
+      - name: Verify official ABI reference and signature
+        run: |
+          set -euo pipefail
+          mkdir -p out/thor-stability
+          curl -fLsS --retry 4 --retry-all-errors 'https://github.com/erickmendes22/gow3_android_daedalus_fork/releases/download/v3.0.0-daedalus-bionic/God-of-War-III-Daedalus-Fork-v3.0.0-bionic-arm64.apk' -o out/original.apk
+          echo '69d5bbcbdc41663a98ecfb5cc0dc081742f1a26263fad6692ce0a51d666bea2a  out/original.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs out/original.apk > out/thor-stability/original-signature.txt
+          python - <<'PY'
+          import io, sys, tarfile, zipfile
+          from pathlib import Path
+          sys.path.insert(0, 'abi-validator/tools/thor')
+          from integrate_render import read_payload
+          from thor_preflight import GPU
+          with zipfile.ZipFile('out/original.apk') as apk:
+              with tarfile.open(fileobj=io.BytesIO(read_payload(apk)), mode='r:gz') as payload:
+                  Path('out/thor-stability/original.so').write_bytes(payload.extractfile(GPU).read())
+          PY
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: ub2/ci/environment.yml
+          cache-environment: true
+          init-shell: bash
+      - name: Build unmodified baseline and verify ABI first
+        shell: bash -el {0}
+        run: |
+          set -euo pipefail
+          export GOW3_NDK="$ANDROID_HOME/ndk/29.0.14206865"
+          export GOW3_BIONIC_HEADERS="$CONDA_PREFIX"
+          cd ub2
+          test "$(git rev-parse HEAD)" = a87b1894d4ddb8c424aa160bc679dd196f6313ea
+          bash ci/setup-deps.sh "$CONDA_PREFIX"
+          bash tools/android/bionic/build_deps.sh
+          bash tools/android/bionic/build_gpu.sh
+          "$GOW3_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded out/bionic/lib/libgow3gpu.so
+          cp out/bionic/lib/libgow3gpu.so ../out/thor-stability/baseline.so
+          cd ..
+          python - <<'PY' | tee out/thor-stability/baseline-abi.txt
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'abi-validator/tools/thor')
+          from integrate_render import abi
+          abi(Path(os.environ['GOW3_NDK'])/'toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf',
+              Path('out/thor-stability/original.so'), Path('out/thor-stability/baseline.so'))
+          PY
+      - name: Apply only the command-copy candidate
+        run: |
+          set -euo pipefail
+          cpp=gpu/shadps4/video_core/amdgpu/liverpool.cpp
+          hdr=gpu/shadps4/video_core/amdgpu/liverpool.h
+          test "$(git -C ub2 hash-object "$cpp")" = f797332b5db3f11b867cbd89e131dae4866e2f92
+          test "$(git -C ub2 hash-object "$hdr")" = 91804dda9c3bb2ff6410b9949e911be534b3d90f
+          cp "$cpp" "ub2/$cpp"
+          cp "$hdr" "ub2/$hdr"
+          cp gpu/shim/thor_command_arena.h ub2/gpu/shim/
+          git -C ub2 diff -- "$cpp" "$hdr" > out/thor-stability/command-copy.patch
+          cp gpu/shim/thor_command_arena.h out/thor-stability/
+      - name: Rebuild candidate and retain all ABI checks
+        shell: bash -el {0}
+        run: |
+          set -euo pipefail
+          export GOW3_NDK="$ANDROID_HOME/ndk/29.0.14206865"
+          export GOW3_BIONIC_HEADERS="$CONDA_PREFIX"
+          cd ub2
+          bash tools/android/bionic/build_gpu.sh
+          "$GOW3_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded out/bionic/lib/libgow3gpu.so
+          cp out/bionic/lib/libgow3gpu.so ../out/thor-stability/libgow3gpu.so
+          cd ..
+          grep -aFq 'THOR_COMMAND_COPY mode=' out/thor-stability/libgow3gpu.so
+          python - <<'PY' | tee out/thor-stability/candidate-abi.txt
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'abi-validator/tools/thor')
+          from integrate_render import abi
+          abi(Path(os.environ['GOW3_NDK'])/'toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf',
+              Path('out/thor-stability/original.so'), Path('out/thor-stability/libgow3gpu.so'))
+          PY
+          git rev-parse HEAD > out/thor-stability/commit.txt
+          git -C ub2 rev-parse HEAD > out/thor-stability/upstream-source.txt
+          echo 'Experimental candidate, not hardware validated. No APK produced.' > out/thor-stability/status.txt
+          (cd out/thor-stability && sha256sum *.so command-copy.patch thor_command_arena.h > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Thor-command-copy-candidate
+          path: out/thor-stability/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: Thor-command-copy-failure-evidence
+          path: |
+            out/thor-stability/*.txt
+            ub2/out/bionic/gpu/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore
