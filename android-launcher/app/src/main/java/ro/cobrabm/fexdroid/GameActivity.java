@@ -913,8 +913,8 @@ public final class GameActivity extends Activity {
     // sessions and no app-owned game data leaves the device automatically.
     private void startGsr2Capture() {
         if (game==null) {
-            new AlertDialog.Builder(this).setMessage("Start the game before capturing GSR2.")
-                .setPositiveButton("OK",null).show();
+            new AlertDialog.Builder(this).setMessage(UiText.get(this,"Start the game before capturing GSR2."))
+                .setPositiveButton(UiText.get(this,"OK"),null).show();
             return;
         }
         // First explain the sampling. Never start GPU readback while this
@@ -922,12 +922,12 @@ public final class GameActivity extends Activity {
         // animation is being dismissed.
         new AlertDialog.Builder(this)
             .setTitle(UiText.get(this,"Capture GSR2 temporal scaling"))
-            .setMessage("Move the camera during gameplay. After pressing Start, " +
+            .setMessage(UiText.get(this,"Move the camera during gameplay. After pressing Start, " +
                 "capture arms in three seconds and waits for six GSR2 temporal frames " +
                 "(reset=0, valid camera motion), skipping spatial fallback frames. " +
-                "Move the camera while playing, then export the ZIP from this menu.")
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Start",(d,w) -> {
+                "Move the camera while playing, then export the ZIP from this menu."))
+            .setNegativeButton(UiText.get(this,"Cancel"),null)
+            .setPositiveButton(UiText.get(this,"Start"),(d,w) -> {
                 closeDrawer();
                 main.postDelayed(() -> worker.execute(() -> {
                     try {
@@ -943,12 +943,12 @@ public final class GameActivity extends Activity {
                             out.write("capture\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                         }
                         runOnUiThread(() -> android.widget.Toast.makeText(this,
-                            "GSR2 temporal capture armed. Play until six history frames are recorded.",
+                            UiText.get(this,"GSR2 temporal capture armed. Play until six history frames are recorded."),
                             android.widget.Toast.LENGTH_LONG).show());
                     } catch (Exception ex) {
                         runOnUiThread(() -> new AlertDialog.Builder(this)
-                            .setMessage("GSR2 capture failed: "+ex.getMessage())
-                            .setPositiveButton("OK",null).show());
+                            .setMessage(UiText.get(this,"GSR2 capture failed: "+ex.getMessage()))
+                            .setPositiveButton(UiText.get(this,"OK"),null).show());
                     }
                 }),3000);
             }).show();
@@ -956,19 +956,19 @@ public final class GameActivity extends Activity {
 
     private void startGsr2RenderStages() {
         if (game==null) {
-            new AlertDialog.Builder(this).setMessage("Start the game before scanning GPU stages.")
-                .setPositiveButton("OK",null).show();
+            new AlertDialog.Builder(this).setMessage(UiText.get(this,"Start the game before scanning GPU stages."))
+                .setPositiveButton(UiText.get(this,"OK"),null).show();
             return;
         }
         new AlertDialog.Builder(this)
             .setTitle(UiText.get(this,"Capture GSR2 render stages"))
-            .setMessage("Capture the actual VideoOut framebuffer after draws 1, 16, " +
+            .setMessage(UiText.get(this,"Capture the actual VideoOut framebuffer after draws 1, 16, " +
                 "every draw 17-48, and sparse later draws (up to 256), from the " +
                 "same presented flip. VS/PS shaders and depth state are logged. " +
                 "This does not modify the GSR2 algorithm. Capturing may briefly " +
-                "pause gameplay. Export the ZIP afterward.")
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Start",(d,w) -> {
+                "pause gameplay. Export the ZIP afterward."))
+            .setNegativeButton(UiText.get(this,"Cancel"),null)
+            .setPositiveButton(UiText.get(this,"Start"),(d,w) -> {
                 closeDrawer();
                 main.postDelayed(() -> worker.execute(() -> {
                     try {
@@ -985,12 +985,12 @@ public final class GameActivity extends Activity {
                             out.write("stage-scan\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                         }
                         runOnUiThread(() -> android.widget.Toast.makeText(this,
-                            "GSR2 stage scan armed. Export the ZIP after the next gameplay frame.",
+                            UiText.get(this,"GSR2 stage scan armed. Export the ZIP after the next gameplay frame."),
                             android.widget.Toast.LENGTH_LONG).show());
                     } catch (Exception ex) {
                         runOnUiThread(() -> new AlertDialog.Builder(this)
-                            .setMessage("GSR2 stage scan failed: "+ex.getMessage())
-                            .setPositiveButton("OK",null).show());
+                            .setMessage(UiText.get(this,"GSR2 stage scan failed: "+ex.getMessage()))
+                            .setPositiveButton(UiText.get(this,"OK"),null).show());
                     }
                 }),3000);
             }).show();
@@ -1000,8 +1000,8 @@ public final class GameActivity extends Activity {
         File dir=gsr2CaptureDir();
         File[] saved=dir.listFiles((d,name) -> name.endsWith(".raw"));
         if (saved==null || saved.length==0) {
-            new AlertDialog.Builder(this).setMessage("No temporal capture yet. Use Capture GSR2 temporal scaling during gameplay first.")
-                .setPositiveButton("OK",null).show();
+            new AlertDialog.Builder(this).setMessage(UiText.get(this,"No temporal capture yet. Use Capture GSR2 temporal scaling during gameplay first."))
+                .setPositiveButton(UiText.get(this,"OK"),null).show();
             return;
         }
         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -1064,12 +1064,12 @@ public final class GameActivity extends Activity {
                     }
                 }
                 runOnUiThread(() -> new AlertDialog.Builder(this)
-                    .setMessage("GSR2 capture ZIP exported ("+raw.length+" raw files).")
-                    .setPositiveButton("OK",null).show());
+                    .setMessage(UiText.get(this,"GSR2 capture ZIP exported ("+raw.length+" raw files)."))
+                    .setPositiveButton(UiText.get(this,"OK"),null).show());
             } catch (Exception ex) {
                 runOnUiThread(() -> new AlertDialog.Builder(this)
-                    .setMessage("Could not export GSR2 capture: "+ex.getMessage())
-                    .setPositiveButton("OK",null).show());
+                    .setMessage(UiText.get(this,"Could not export GSR2 capture: "+ex.getMessage()))
+                    .setPositiveButton(UiText.get(this,"OK"),null).show());
             }
         });
     }

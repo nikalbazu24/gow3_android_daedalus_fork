@@ -55,22 +55,25 @@ internal class PkgInstallManager(
     private val worker = Executors.newSingleThreadExecutor()
     private val preferences get() = activity.getSharedPreferences("gow3", Activity.MODE_PRIVATE)
 
-    private fun localized(en: String, pt: String): String =
-        if (LanguageManager.read(activity) == LanguageManager.PT) pt else en
+    private fun localized(en: String, pt: String, es: String): String = when (LanguageManager.resolve(activity).language) {
+        "pt" -> pt
+        "es" -> es
+        else -> en
+    }
 
     fun pickBasePkg() = pick(false)
     fun pickUpdatePkg() = pick(true)
 
     private fun pick(update: Boolean) {
         if (installing.get() || selected != null || pendingPermissionUpdate != null) {
-            Toast.makeText(activity, localized("Finish the current selection before installing another PKG", "Finalize a seleção anterior antes de instalar outro PKG"),
+            Toast.makeText(activity, localized("Finish the current selection before installing another PKG", "Finalize a seleção anterior antes de instalar outro PKG", "Termina la selección actual antes de instalar otro PKG"),
                 Toast.LENGTH_SHORT).show()
             return
         }
         if (update) {
             val base = preferences.getString("game_dir", null)?.let(::File)
             if (base == null || !File(base, "eboot.bin").isFile) {
-                error(localized("Select or install the base game before the update", "Selecione ou instale o jogo base antes do update"))
+                error(localized("Select or install the base game before the update", "Selecione ou instale o jogo base antes do update", "Selecciona o instala el juego base antes de la actualización"))
                 return
             }
         }
@@ -98,7 +101,7 @@ internal class PkgInstallManager(
         if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
             pick(update)
         } else {
-            error(localized("Storage permission was not granted. Installation has not started.", "Permissão de armazenamento não concedida. A instalação não foi iniciada."))
+            error(localized("Storage permission was not granted. Installation has not started.", "Permissão de armazenamento não concedida. A instalação não foi iniciada.", "No se concedió el permiso de almacenamiento. La instalación no ha comenzado."))
         }
     }
 
@@ -112,7 +115,7 @@ internal class PkgInstallManager(
                     val base = preferences.getString("game_dir", null)?.let(::File)
                     if (base == null || !File(base, "eboot.bin").isFile) {
                         clearSelection()
-                        error(localized("Select or install the base game before the update", "Selecione ou instale o jogo base antes do update"))
+                        error(localized("Select or install the base game before the update", "Selecione ou instale o jogo base antes do update", "Selecciona o instala el juego base antes de la actualización"))
                         return true
                     }
                     // Internal URI only: updates use the selected game folder.
@@ -128,7 +131,7 @@ internal class PkgInstallManager(
                     }, if (update) REQUEST_UPDATE_DIRECTORY else REQUEST_BASE_DIRECTORY)
                 } catch (e: Exception) {
                     selected = null
-                    error(localized("Could not open the folder picker: ${e.message}", "Não foi possível abrir o seletor de pastas: ${e.message}"))
+                    error(localized("Could not open the folder picker: ${e.message}", "Não foi possível abrir o seletor de pastas: ${e.message}", "No se pudo abrir el selector de carpetas: ${e.message}"))
                 }
                 return true
             }
@@ -152,12 +155,12 @@ internal class PkgInstallManager(
                 }
                 if (needsAllFilesAccess()) {
                     AlertDialog.Builder(activity)
-                        .setTitle(localized("Direct installation permission", "Permissão para instalação direta"))
-                        .setMessage(localized("To extract the PKG directly into the selected folder, ", "Para extrair o PKG diretamente na pasta escolhida, ") +
-                            localized("the extractor needs direct access to ", "o extrator precisa acessar os arquivos ") +
-                            localized("local files. Allow access to ", "locais pelo caminho de armazenamento. Autorize o acesso a ") +
-                            localized("all files to continue.", "todos os arquivos para continuar."))
-                        .setPositiveButton(localized("Allow", "Permitir")) { _, _ ->
+                        .setTitle(localized("Direct installation permission", "Permissão para instalação direta", "Permiso para instalación directa"))
+                        .setMessage(localized("To extract the PKG directly into the selected folder, ", "Para extrair o PKG diretamente na pasta escolhida, ", "Para extraer el PKG en la carpeta seleccionada, ") +
+                            localized("the extractor needs direct access to ", "o extrator precisa acessar os arquivos ", "el extractor necesita acceso directo a ") +
+                            localized("local files. Allow access to ", "locais pelo caminho de armazenamento. Autorize o acesso a ", "los archivos locales. Permite el acceso a ") +
+                            localized("all files to continue.", "todos os arquivos para continuar.", "todos los archivos para continuar."))
+                        .setPositiveButton(localized("Allow", "Permitir", "Permitir")) { _, _ ->
                             try {
                                 activity.startActivityForResult(Intent(
                                     Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -165,10 +168,10 @@ internal class PkgInstallManager(
                                     REQUEST_ALL_FILES_ACCESS)
                             } catch (e: Exception) {
                                 clearSelection()
-                                error(localized("Could not request file access: ${e.message}", "Não foi possível solicitar acesso aos arquivos: ${e.message}"))
+                                error(localized("Could not request file access: ${e.message}", "Não foi possível solicitar acesso aos arquivos: ${e.message}", "No se pudo solicitar acceso a los archivos: ${e.message}"))
                             }
                         }
-                        .setNegativeButton(localized("Cancel", "Cancelar")) { _, _ -> clearSelection() }
+                        .setNegativeButton(localized("Cancel", "Cancelar", "Cancelar")) { _, _ -> clearSelection() }
                         .show()
                 } else {
                     startSelectedInstall()
@@ -178,7 +181,7 @@ internal class PkgInstallManager(
             REQUEST_ALL_FILES_ACCESS -> {
                 if (needsAllFilesAccess()) {
                     clearSelection()
-                    error(localized("Storage permission denied: installation cancelled", "Permissão de armazenamento negada: instalação cancelada"))
+                    error(localized("Storage permission denied: installation cancelled", "Permissão de armazenamento negada: instalação cancelada", "Permiso de almacenamiento denegado: instalación cancelada"))
                 } else {
                     startSelectedInstall()
                 }
@@ -202,10 +205,10 @@ internal class PkgInstallManager(
         val destination = selectedDestination ?: return
         if (!installing.compareAndSet(false, true)) return
         clearSelection()
-        onState(true, localized("Extracting PKG directly into the selected folder…", "Extraindo PKG diretamente na pasta selecionada…"))
+        onState(true, localized("Extracting PKG directly into the selected folder…", "Extraindo PKG diretamente na pasta selecionada…", "Extrayendo PKG en la carpeta seleccionada…"))
         val dialog = AlertDialog.Builder(activity)
-            .setTitle(if (choice.update) localized("Installing update PKG", "Instalando atualização PKG") else localized("Installing game PKG", "Instalando jogo PKG"))
-            .setMessage(localized("Extraction uses the selected folder.", "A extração usa a pasta escolhida."))
+            .setTitle(if (choice.update) localized("Installing update PKG", "Instalando atualização PKG", "Instalando actualización PKG") else localized("Installing game PKG", "Instalando jogo PKG", "Instalando juego PKG"))
+            .setMessage(localized("Extraction uses the selected folder.", "A extração usa a pasta escolhida.", "La extracción utiliza la carpeta seleccionada."))
             .setCancelable(false)
             .create()
         dialog.show()
@@ -215,13 +218,13 @@ internal class PkgInstallManager(
                 // Install/validate the signed runtime first, on this worker.
                 RuntimeInstaller.ensure(activity, activity.filesDir) { _ ->
                     activity.runOnUiThread {
-                        val preparing = localized("Preparing game runtime…", "Preparando runtime do jogo…")
+                        val preparing = localized("Preparing game runtime…", "Preparando runtime do jogo…", "Preparando el runtime del juego…")
                         dialog.setMessage(preparing)
                         onState(true, preparing)
                     }
                 }
                 activity.runOnUiThread {
-                    val extracting = localized("Extracting PKG directly into the selected folder…", "Extraindo PKG diretamente na pasta selecionada…")
+                    val extracting = localized("Extracting PKG directly into the selected folder…", "Extraindo PKG diretamente na pasta selecionada…", "Extrayendo PKG en la carpeta seleccionada…")
                     dialog.setMessage(extracting)
                     onState(true, extracting)
                 }
@@ -232,13 +235,13 @@ internal class PkgInstallManager(
                 dialog.dismiss()
                 val message = result.fold(
                     onSuccess = { it },
-                    onFailure = { localized("PKG not installed: ${it.message ?: it.javaClass.simpleName}", "PKG não instalado: ${it.message ?: it.javaClass.simpleName}") },
+                    onFailure = { localized("PKG not installed: ${it.message ?: it.javaClass.simpleName}", "PKG não instalado: ${it.message ?: it.javaClass.simpleName}", "PKG no instalado: ${it.message ?: it.javaClass.simpleName}") },
                 )
                 onState(false, message)
                 AlertDialog.Builder(activity)
-                    .setTitle(if (result.isSuccess) localized("PKG installed", "PKG instalado") else localized("PKG installation incomplete", "Instalação PKG não concluída"))
+                    .setTitle(if (result.isSuccess) localized("PKG installed", "PKG instalado", "PKG instalado") else localized("PKG installation incomplete", "Instalação PKG não concluída", "Instalación PKG incompleta"))
                     .setMessage(message)
-                    .setPositiveButton("OK", null)
+                    .setPositiveButton(com.gow3.android.R.string.dialog_ok, null)
                     .show()
             }
         }
@@ -250,58 +253,58 @@ internal class PkgInstallManager(
         val loader = if (bionic) File("/system/bin/linker64") else File(activity.filesDir,
             "rootfs/usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1")
         if (!helper.isFile || !helper.canExecute() || !loader.isFile)
-            throw IOException(localized("The runtime does not contain the ARM64 PKG extractor", "O runtime não contém o extrator PKG ARM64"))
+            throw IOException(localized("The runtime does not contain the ARM64 PKG extractor", "O runtime não contém o extrator PKG ARM64", "El runtime no contiene el extractor PKG ARM64"))
 
         // Resolve local primary/removable-storage document IDs. Never use
         // OpenInputStream -> temporary PKG; the extractor needs random access.
         val pkg = localDocumentFile(sourceUri, directory = false)
-            ?: throw IOException(localized("The PKG must be on accessible local storage. ", "O PKG precisa estar num armazenamento local acessível. ") +
-                localized("Remote or cloud files cannot be extracted directly without copying them.", "Não é possível extrair diretamente um arquivo remoto/cloud sem duplicá-lo."))
+            ?: throw IOException(localized("The PKG must be on accessible local storage. ", "O PKG precisa estar num armazenamento local acessível. ", "El PKG debe estar en almacenamiento local accesible. ") +
+                localized("Remote or cloud files cannot be extracted directly without copying them.", "Não é possível extrair diretamente um arquivo remoto/cloud sem duplicá-lo.", "Los archivos remotos o de la nube deben copiarse antes de extraerlos."))
         val dest = localDocumentFile(targetUri, directory = true)
-            ?: throw IOException(localized("The destination is not an accessible local folder", "Pasta de destino não é um diretório local acessível"))
+            ?: throw IOException(localized("The destination is not an accessible local folder", "Pasta de destino não é um diretório local acessível", "El destino no es una carpeta local accesible"))
         if (!pkg.isFile || !pkg.canRead())
-            throw IOException(localized("Original PKG unavailable: ${pkg.path}", "PKG original indisponível: ${pkg.path}"))
+            throw IOException(localized("Original PKG unavailable: ${pkg.path}", "PKG original indisponível: ${pkg.path}", "PKG original no disponible: ${pkg.path}"))
         if (!dest.isDirectory || !dest.canWrite())
-            throw IOException(localized("No write access to the selected folder: ${dest.path}", "Sem permissão de escrita na pasta escolhida: ${dest.path}"))
+            throw IOException(localized("No write access to the selected folder: ${dest.path}", "Sem permissão de escrita na pasta escolhida: ${dest.path}", "No hay permiso de escritura en la carpeta: ${dest.path}"))
         if (!update && (pkg.canonicalFile == dest.canonicalFile || pkg.canonicalFile.parentFile == dest.canonicalFile))
-            throw IOException(localized("Choose another folder: the PKG cannot be inside the destination", "Escolha outra pasta: o PKG não pode ficar dentro do destino"))
+            throw IOException(localized("Choose another folder: the PKG cannot be inside the destination", "Escolha outra pasta: o PKG não pode ficar dentro do destino", "Elige otra carpeta: el PKG no puede estar dentro del destino"))
         val existingEntries = dest.listFiles()
-            ?: throw IOException(localized("Could not list the selected folder", "Não foi possível listar a pasta escolhida"))
+            ?: throw IOException(localized("Could not list the selected folder", "Não foi possível listar a pasta escolhida", "No se pudo leer el contenido de la carpeta"))
         val base = preferences.getString("game_dir", null)?.let(::File)
         val replacingUpdate = update && base?.canonicalFile == dest.canonicalFile
         if (update && !replacingUpdate)
-            throw IOException(localized("The update destination must be the selected game folder", "O destino da atualização deve ser a pasta do jogo selecionado"))
+            throw IOException(localized("The update destination must be the selected game folder", "O destino da atualização deve ser a pasta do jogo selecionado", "El destino de la actualización debe ser la carpeta del juego seleccionado"))
         if (existingEntries.isNotEmpty() && !update)
-            throw IOException(localized("Choose an empty folder for the base game", "Escolha uma pasta vazia para o jogo base"))
+            throw IOException(localized("Choose an empty folder for the base game", "Escolha uma pasta vazia para o jogo base", "Elige una carpeta vacía para el juego base"))
         if (!update && base != null && (base.canonicalFile == dest.canonicalFile ||
                 isNested(dest.canonicalFile, base.canonicalFile)))
-            throw IOException(localized("Do not extract an update inside the base game folder", "Não extraia uma atualização dentro da pasta do jogo base"))
+            throw IOException(localized("Do not extract an update inside the base game folder", "Não extraia uma atualização dentro da pasta do jogo base", "No extraigas una actualización dentro de la carpeta del juego base"))
         val updateDir = preferences.getString("update_dir", null)?.let(::File)
         if (!update && updateDir != null && updateDir.canonicalFile == dest.canonicalFile)
-            throw IOException(localized("The selected folder is registered as an update", "A pasta escolhida está registrada como atualização"))
+            throw IOException(localized("The selected folder is registered as an update", "A pasta escolhida está registrada como atualização", "La carpeta seleccionada está registrada como actualización"))
 
         FileInputStream(pkg).use { stream ->
             val magic = ByteArray(4)
             if (stream.read(magic) != 4 ||
                 !magic.contentEquals(byteArrayOf(0x7f, 0x43, 0x4e, 0x54)))
-                throw IOException(localized("The file does not have a PS4 PKG signature", "Arquivo não possui assinatura PKG PS4"))
+                throw IOException(localized("The file does not have a PS4 PKG signature", "Arquivo não possui assinatura PKG PS4", "El archivo no tiene una firma PKG de PS4"))
         }
         val metadata = execute(loader, helper, listOf("info", pkg.canonicalPath), dest)
         val title = Regex("(?im)^\\s*Title ID:\\s*(CUSA[0-9]{5})\\s*$")
             .find(metadata)?.groupValues?.get(1)?.uppercase()
-            ?: throw IOException(localized("TITLE_ID missing from the PKG header", "TITLE_ID ausente no cabeçalho PKG"))
-        if (!TITLE_PATTERN.matches(title)) throw IOException(localized("Invalid TITLE_ID", "TITLE_ID inválido"))
+            ?: throw IOException(localized("TITLE_ID missing from the PKG header", "TITLE_ID ausente no cabeçalho PKG", "Falta TITLE_ID en la cabecera del PKG"))
+        if (!TITLE_PATTERN.matches(title)) throw IOException(localized("Invalid TITLE_ID", "TITLE_ID inválido", "TITLE_ID no válido"))
         if (!update && base != null && File(base, "eboot.bin").isFile &&
             ParamSfoTitle.readTitleId(File(base, "sce_sys/param.sfo")) == title)
-            throw IOException(localized("Game ${title} is already installed in ${base.path}; ", "O jogo ${title} já está instalado em ${base.path}; ") +
-                localized("select that game folder.", "selecione essa pasta do jogo."))
+            throw IOException(localized("Game ${title} is already installed in ${base.path}; ", "O jogo ${title} já está instalado em ${base.path}; ", "El juego ${title} ya está instalado en ${base.path}; ") +
+                localized("select that game folder.", "selecione essa pasta do jogo.", "selecciona esa carpeta del juego."))
         if (update) {
             if (base == null || !File(base, "eboot.bin").isFile)
-                throw IOException(localized("Select or install the base game before the update", "Selecione ou instale o jogo base antes do update"))
+                throw IOException(localized("Select or install the base game before the update", "Selecione ou instale o jogo base antes do update", "Selecciona o instala el juego base antes de la actualización"))
             val baseTitle = ParamSfoTitle.readTitleId(File(base, "sce_sys/param.sfo"))
-                ?: throw IOException(localized("Base game TITLE_ID unavailable", "TITLE_ID do jogo base indisponível"))
+                ?: throw IOException(localized("Base game TITLE_ID unavailable", "TITLE_ID do jogo base indisponível", "TITLE_ID del juego base no disponible"))
             if (baseTitle != title)
-                throw IOException(localized("Update ${title} does not match game ${baseTitle}", "Atualização ${title} não corresponde ao jogo ${baseTitle}"))
+                throw IOException(localized("Update ${title} does not match game ${baseTitle}", "Atualização ${title} não corresponde ao jogo ${baseTitle}", "La actualización ${title} no corresponde al juego ${baseTitle}"))
         }
 
         // After title validation, update files replace their counterparts in
@@ -312,9 +315,9 @@ internal class PkgInstallManager(
             if (replacingUpdate) arguments.add("--force")
             execute(loader, helper, arguments, dest)
             val extractedTitle = ParamSfoTitle.readTitleId(File(dest, "sce_sys/param.sfo"))
-                ?: throw IOException(localized("Incomplete extraction: invalid sce_sys/param.sfo", "Extração incompleta: sce_sys/param.sfo inválido"))
+                ?: throw IOException(localized("Incomplete extraction: invalid sce_sys/param.sfo", "Extração incompleta: sce_sys/param.sfo inválido", "Extracción incompleta: sce_sys/param.sfo no válido"))
             if (extractedTitle != title || !File(dest, "eboot.bin").isFile)
-                throw IOException(localized("Extracted content does not match the PKG or is incomplete", "Conteúdo extraído não corresponde ao PKG ou está incompleto"))
+                throw IOException(localized("Extracted content does not match the PKG or is incomplete", "Conteúdo extraído não corresponde ao PKG ou está incompleto", "El contenido extraído no corresponde al PKG o está incompleto"))
         } catch (failure: Exception) {
             // Roll back outputs only when the user explicitly selected an empty
             // directory. Never delete a previously installed update on failure:
@@ -328,10 +331,10 @@ internal class PkgInstallManager(
         // update on top of it on the next launch; keep those files untouched.
         if (update) edit.remove("update_dir")
         if (!edit.commit())
-            throw IOException(localized("Content extracted, but the folder could not be selected", "Conteúdo extraído, mas não foi possível selecionar a pasta"))
+            throw IOException(localized("Content extracted, but the folder could not be selected", "Conteúdo extraído, mas não foi possível selecionar a pasta", "Contenido extraído, pero no se pudo seleccionar la carpeta"))
         return if (update)
-            localized("Update ${title} installed directly into ${dest.path}.", "Update ${title} instalado diretamente em ${dest.path}.")
-        else localized("Game ${title} installed directly into ${dest.path}.", "Jogo ${title} instalado diretamente em ${dest.path}.")
+            localized("Update ${title} installed directly into ${dest.path}.", "Update ${title} instalado diretamente em ${dest.path}.", "Actualización ${title} instalada en ${dest.path}.")
+        else localized("Game ${title} installed directly into ${dest.path}.", "Jogo ${title} instalado diretamente em ${dest.path}.", "Juego ${title} instalado en ${dest.path}.")
     }
 
     private fun isNested(dir: File, ancestor: File): Boolean {
@@ -422,7 +425,7 @@ internal class PkgInstallManager(
         }
         val status = process.waitFor()
         if (status != 0)
-            throw IOException(localized("Extraction failed (${status}): ", "Extração falhou (${status}): ") + output.takeLast(1600))
+            throw IOException(localized("Extraction failed (${status}): ", "Extração falhou (${status}): ", "Falló la extracción (${status}): ") + output.takeLast(1600))
         return output.toString()
     }
 }

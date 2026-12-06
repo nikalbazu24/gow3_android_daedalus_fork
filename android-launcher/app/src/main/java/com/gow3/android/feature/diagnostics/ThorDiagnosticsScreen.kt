@@ -41,7 +41,7 @@ internal fun ThorDiagnosticsScreen(logs: LogManager) {
     }
     fun metric(v: Double?, suffix: String): String = v?.let { String.format(Locale.US, "%.1f%s", it, suffix) } ?: "—"
     ScreenColumn {
-        Text("THOR / TELEMETRY", color = LauncherColors.telemetry, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Text("THOR / COMMAND CENTER", color = LauncherColors.telemetry, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Text(stringResource(R.string.thor_diagnostics_title), color = LauncherColors.textPrimary, fontFamily = FontFamily.Serif, fontSize = 27.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.thor_diagnostics_description), color = LauncherColors.textMuted, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -53,6 +53,25 @@ internal fun ThorDiagnosticsScreen(logs: LogManager) {
             Metric(stringResource(R.string.thor_compiles), report?.compiles?.toString() ?: "—", Modifier.weight(1f))
         }
         Text(stringResource(R.string.thor_samples, report?.frames?.size ?: 0, report?.gpu?.size ?: 0), color = LauncherColors.textMuted, fontSize = 12.sp)
+        Text(stringResource(R.string.thor_session_metrics), color=LauncherColors.gold, fontSize=12.sp)
+        val intervals=report?.frames.orEmpty()
+        if (intervals.size>1) {
+            Text(stringResource(R.string.thor_graph_label),color=LauncherColors.textMuted,fontSize=12.sp)
+            val values=intervals.takeLast(120).map { it.fps.toFloat() }
+            val maximum=(values.maxOrNull() ?: 1f).coerceAtLeast(1f)
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(100.dp)
+                .background(LauncherColors.surface,RoundedCornerShape(10.dp)).padding(8.dp)) {
+                val path=androidx.compose.ui.graphics.Path()
+                values.forEachIndexed { index,value ->
+                    val x=size.width*index/(values.size-1)
+                    val y=size.height*(1-value/maximum)
+                    if(index==0) path.moveTo(x,y) else path.lineTo(x,y)
+                }
+                drawPath(path,LauncherColors.gold,style=androidx.compose.ui.graphics.drawscope.Stroke(width=2.dp.toPx()))
+            }
+            Text("0–${String.format(Locale.US,"%.1f",maximum)} FPS · ${values.size}",color=LauncherColors.textMuted,fontSize=12.sp)
+        }
+        Text(stringResource(R.string.thor_metrics_limits),color=LauncherColors.textMuted,fontSize=12.sp)
         if (error) Text(stringResource(R.string.thor_read_error), color = LauncherColors.gold)
         Text(stringResource(R.string.thor_sensor_note), color = LauncherColors.textMuted, fontSize = 12.sp)
         Button(enabled = !exporting, onClick = {

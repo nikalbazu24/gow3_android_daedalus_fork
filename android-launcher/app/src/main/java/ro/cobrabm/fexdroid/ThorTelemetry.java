@@ -21,6 +21,31 @@ final class ThorTelemetry {
 
     static void start(Context context, File logs, Process process, long started) {
         if (!logs.isDirectory() && !logs.mkdirs()) return;
+        // Snapshot before sampling so later settings edits cannot rewrite test conditions.
+        try {
+            org.json.JSONObject metadata=new org.json.JSONObject();
+            metadata.put("schema",1);
+            metadata.put("session_started_ms",started);
+            metadata.put("version",com.gow3.android.BuildConfig.VERSION_NAME);
+            metadata.put("commit",com.gow3.android.BuildConfig.THOR_COMMIT);
+            metadata.put("package",context.getPackageName());
+            metadata.put("driver_selection",GpuDriverManager.selected(context));
+            metadata.put("game_language",UiText.gameLanguage(context));
+            metadata.put("screen_width_px",context.getResources().getDisplayMetrics().widthPixels);
+            metadata.put("screen_height_px",context.getResources().getDisplayMetrics().heightPixels);
+            metadata.put("note","Configuration at launch; actual driver/resolution and live changes must be checked in runtime logs");
+            org.json.JSONObject settings=new org.json.JSONObject();
+            File config=new File(logs.getParentFile(),"gow3.ini");
+            if (config.isFile()) for (String line:java.nio.file.Files.readAllLines(config.toPath())) {
+                int separator=line.indexOf('=');
+                if(separator<=0) continue;
+                String key=line.substring(0,separator).trim(),value=line.substring(separator+1).trim();
+                if(key.matches("[a-zA-Z0-9_]+") && value.matches("[a-zA-Z0-9_.+-]{0,64}")) settings.put(key,value);
+            }
+            metadata.put("settings",settings);
+            java.nio.file.Files.write(new File(logs,"thor-session-"+started+".json").toPath(),
+                metadata.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception error) { Log.w("ThorTelemetry","Session snapshot unavailable",error); }
         Thread worker = new Thread(() -> sample(context, logs, process, started), "Thor-telemetry");
         worker.setDaemon(true);
         worker.start();

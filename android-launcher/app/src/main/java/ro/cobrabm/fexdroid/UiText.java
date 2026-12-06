@@ -9,6 +9,28 @@ import java.util.Locale;
 public final class UiText {
     private static final Map<String,String> ES = new LinkedHashMap<>();
     static {
+        ES.put("Android audio bridge could not start", "No se pudo iniciar el puente de audio de Android");
+        ES.put("Game folder is unavailable. Return to the launcher and choose it again.", "La carpeta del juego no está disponible. Vuelve a Thor y selecciónala nuevamente.");
+        ES.put("God of War III needs storage access to read the game folder.", "Thor necesita permiso de almacenamiento para leer la carpeta del juego.");
+        ES.put("Graphics initialization failed (Vulkan/Turnip). See logs/android-game.log.", "Falló la inicialización gráfica (Vulkan/Turnip). Exporta el diagnóstico desde Command Center.");
+        ES.put("Installing God of War III runtime…", "Instalando el runtime de God of War III…");
+        ES.put("Capture the actual VideoOut framebuffer after draws 1, 16, every draw 17-48, and sparse later draws (up to 256), from the same presented flip. VS/PS shaders and depth state are logged. This does not modify the GSR2 algorithm. Capturing may briefly pause gameplay. Export the ZIP afterward.", "Captura el framebuffer real de VideoOut después de las llamadas de dibujo 1, 16, 17–48 y algunas posteriores hasta 256. Registra shaders y profundidad sin modificar GSR2. Puede pausar brevemente el juego. Exporta el ZIP después.");
+        ES.put("Move the camera during gameplay. After pressing Start, capture arms in three seconds and waits for six GSR2 temporal frames (reset=0, valid camera motion), skipping spatial fallback frames. Move the camera while playing, then export the ZIP from this menu.", "Mueve la cámara durante el juego. La captura se prepara tres segundos después de iniciar y espera seis fotogramas temporales GSR2 válidos. El modo espacial no los produce. Después exporta el ZIP desde este menú.");
+        ES.put("No temporal capture yet. Use Capture GSR2 temporal scaling during gameplay first.", "No hay captura temporal. La captura temporal GSR2 requiere una ruta temporal activa durante el juego.");
+        ES.put("Start", "Iniciar");
+        ES.put("Start the game before scanning GPU stages.", "Inicia el juego antes de analizar las etapas de GPU.");
+        ES.put("GSR2 temporal capture armed. Play until six history frames are recorded.", "Captura temporal GSR2 preparada. Espera hasta registrar seis fotogramas con historial.");
+        ES.put("GSR2 stage scan armed. Export the ZIP after the next gameplay frame.", "Análisis de etapas GSR2 preparado. Exporta el ZIP después del siguiente fotograma.");
+        ES.put("No folder picker: ", "No hay un selector de carpetas: ");
+        ES.put("Cannot open ZIP save dialog: ", "No se pudo abrir el diálogo para guardar el ZIP: ");
+        ES.put("GSR2 capture failed: ", "Falló la captura GSR2: ");
+        ES.put("GSR2 stage scan failed: ", "Falló el análisis de etapas GSR2: ");
+        ES.put("Could not export GSR2 capture: ", "No se pudo exportar la captura GSR2: ");
+        ES.put("GSR2 capture ZIP exported (", "ZIP de captura GSR2 exportado (");
+        ES.put(" raw files).", " archivos sin procesar).");
+        ES.put("Game stopped (", "El juego se detuvo (");
+        ES.put("). Open the menu to restart.", "). Abre el menú para reiniciar.");
+        ES.put("Select the extracted game folder (e.g. CUSA01740 or CUSA00900, which contains eboot.bin) or the folder containing it.", "Selecciona la carpeta extraída del juego que contiene eboot.bin o su carpeta superior.");
         ES.put("Screen mode", "Modo de pantalla");
         ES.put("Centered 16:9", "16:9 centrado");
         ES.put("Stretch to fill", "Estirar para llenar");
@@ -345,6 +367,15 @@ public final class UiText {
             String[] parts=text.split(java.util.regex.Pattern.quote(separator),-1);
             for(int i=0;i<parts.length;i++) parts[i]=get(context,parts[i]);
             return String.join(separator,parts);
+        }
+        if ("es".equals(language)) {
+            for (Map.Entry<String,String> entry : ES.entrySet()) {
+                String key=entry.getKey();
+                if ((key.endsWith(": ") || key.endsWith("(")) && text.startsWith(key))
+                    text=entry.getValue()+text.substring(key.length());
+                else if ((key.startsWith("). ") || key.startsWith(" raw ") || key.equals(" has no eboot.bin.")) && text.endsWith(key))
+                    text=text.substring(0,text.length()-key.length())+entry.getValue();
+            }
         }
         for (String key : new String[]{"God of War III for Android", "No upscaling", "no FPS limit", " FPS limit", "Sharpness: ", "x (native)"})
             text = text.replace(key, dictionary.getOrDefault(key,key));

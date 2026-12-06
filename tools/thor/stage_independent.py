@@ -39,6 +39,10 @@ def stage(base, root):
                 dest = root / 'out/android-release/assets' / relative
             else:
                 require(path.parts[1] == 'arm64-v8a', 'Unexpected native ABI')
+                existing = root / 'tools/android/bridges' / path.relative_to('lib')
+                if existing.is_file():
+                    require(existing.read_bytes() == archive.read(name), 'Source JNI differs: '+name)
+                    continue
                 dest = root / 'out/bionic/apk-jni' / path.relative_to('lib')
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(archive.read(name))

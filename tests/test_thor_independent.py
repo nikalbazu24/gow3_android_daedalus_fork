@@ -48,5 +48,18 @@ class ThorIndependentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             path=Path(td)/'wrong.apk';path.write_bytes(b'invalid')
             with self.assertRaisesRegex(ValueError,'hash mismatch'): STAGE.pinned(path)
+    def test_existing_jni_is_verified_and_not_duplicated(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);base=root/'base.apk'
+            name='lib/arm64-v8a/libfxio.so'
+            with zipfile.ZipFile(base,'w') as z: z.writestr(name,b'verified bridge')
+            existing=root/'tools/android/bridges/arm64-v8a/libfxio.so'
+            existing.parent.mkdir(parents=True);existing.write_bytes(b'verified bridge')
+            with patch.object(STAGE,'BASE_SHA256',hashlib.sha256(base.read_bytes()).hexdigest()):
+                STAGE.stage(base,root)
+                self.assertFalse((root/'out/bionic/apk-jni/arm64-v8a/libfxio.so').exists())
+                existing.write_bytes(b'wrong bridge')
+                with self.assertRaisesRegex(ValueError,'Source JNI differs'): STAGE.stage(base,root)
 
 if __name__=='__main__': unittest.main()
