@@ -1,176 +1,190 @@
 package com.gow3.android.ui
 
-import androidx.compose.foundation.BorderStroke
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.gow3.android.BuildConfig
 import com.gow3.android.R
-import com.gow3.android.data.LogManager
-import com.gow3.android.data.SaveManager
+import com.gow3.android.data.*
 import com.gow3.android.feature.about.AboutScreen
-import com.gow3.android.feature.home.HomeScreen
-import com.gow3.android.feature.settings.GeneralSettingsScreen
-import com.gow3.android.feature.mods.ModsScreen
+import com.gow3.android.feature.about.SaveCard
 import com.gow3.android.feature.diagnostics.ThorDiagnosticsScreen
+import com.gow3.android.feature.home.*
+import com.gow3.android.feature.mods.ModsScreen
+import com.gow3.android.feature.settings.GeneralSettingsScreen
 import com.gow3.android.ui.components.LauncherColors
+import com.gow3.android.ui.components.ScreenColumn
+import java.io.File
 
-private enum class LauncherTab { HOME, MODS, DIAGNOSTICS, SETTINGS, ABOUT }
+private enum class LauncherTab(val title: Int, val icon: Int, val advanced: Boolean = false) {
+    HOME(R.string.nav_home,R.drawable.ic_home),
+    PERFORMANCE(R.string.thor_performance_nav,R.drawable.ic_frames),
+    GRAPHICS(R.string.thor_graphics_nav,R.drawable.ic_fullscreen),
+    DRIVERS(R.string.thor_drivers_nav,R.drawable.ic_tune,true),
+    MODS(R.string.mods_title,R.drawable.ic_cheats,true),
+    DIAGNOSTICS(R.string.thor_nav_diagnostics,R.drawable.ic_frames),
+    ARM64(R.string.thor_arm64_title,R.drawable.ic_refresh,true),
+    SAVES(R.string.thor_saves_nav,R.drawable.ic_restore,true),
+    SETTINGS(R.string.nav_settings,R.drawable.ic_settings),
+    ABOUT(R.string.thor_info_nav,R.drawable.ic_info)
+}
 
 @Composable
 internal fun LauncherScreen(
-    onStartGame: () -> Unit,
-    onCompileAot: () -> Unit,
-    aotBusy: Boolean,
-    aotPercent: Int,
-    aotMessage: Int?,
-    onChooseGameFolder: () -> Unit,
-    onChooseUpdateFolder: () -> Unit,
-    onInstallBasePkg: () -> Unit,
-    onInstallUpdatePkg: () -> Unit,
-    pkgInstallBusy: Boolean,
-    pkgInstallMessage: String?,
-    pkgGeneration: Int,
-    saves: SaveManager,
-    logs: LogManager,
+    onStartGame: () -> Unit, onCompileAot: () -> Unit, aotBusy: Boolean, aotPercent: Int,
+    aotMessage: Int?, onChooseGameFolder: () -> Unit, onChooseUpdateFolder: () -> Unit,
+    onInstallBasePkg: () -> Unit, onInstallUpdatePkg: () -> Unit, pkgInstallBusy: Boolean,
+    pkgInstallMessage: String?, pkgGeneration: Int, saves: SaveManager, logs: LogManager,
     onChangeLanguage: (String) -> Unit,
 ) {
-    var selectedTab by remember { mutableIntStateOf(LauncherTab.HOME.ordinal) }
-    val tab = if (aotBusy) LauncherTab.HOME else LauncherTab.entries[selectedTab]
-
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            if (aotBusy || aotMessage != null) {
-                Column(Modifier.fillMaxWidth().background(LauncherColors.backgroundBottom)
-                    .padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (aotBusy) {
-                        Text(stringResource(R.string.aot_progress, aotPercent),
-                            color = LauncherColors.gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
-                            .background(LauncherColors.navSurface)) {
-                            Box(Modifier.fillMaxWidth(aotPercent.coerceIn(0,100) / 100f)
-                                .height(5.dp).background(LauncherColors.gold))
+    val context=LocalContext.current
+    val prefs=context.getSharedPreferences("gow3",Context.MODE_PRIVATE)
+    var selected by rememberSaveable { mutableStateOf(LauncherTab.HOME) }
+    var advanced by rememberSaveable { mutableStateOf(prefs.getBoolean("thor_advanced",false)) }
+    val busy=aotBusy || pkgInstallBusy
+    var refresh by remember { mutableIntStateOf(0) }
+    val owner=LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_RESUME) refresh++ }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val iniFile=File(context.filesDir,"gow3port/gow3.ini")
+    var ini by remember(refresh,pkgGeneration) { mutableStateOf(Gow3Ini.read(File(iniFile.parentFile,"gow3.default.ini"))+Gow3Ini.read(iniFile)) }
+    var popup by remember { mutableStateOf<HomePopupKind?>(null) }
+    val tabs=LauncherTab.entries.filter { advanced || !it.advanced }
+    fun navigate(tab: LauncherTab) { if(!busy) selected=tab }
+    fun result(value: SaveResult) {
+        val message=when(value) { is SaveResult.Success -> value.message; is SaveResult.Failed -> value.message; SaveResult.Cancelled -> null }
+        message?.let { Toast.makeText(context,it,Toast.LENGTH_LONG).show() }; refresh++
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(
+        listOf(LauncherColors.backgroundTop,LauncherColors.backgroundBottom)))) {
+        val wide=maxWidth>=700.dp
+        Column {
+            Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.ic_thor),null,Modifier.size(34.dp))
+                Column(Modifier.weight(1f).padding(start=10.dp)) {
+                    Text("THOR",fontWeight=FontWeight.Black,letterSpacing=4.sp,fontSize=22.sp,color=LauncherColors.textPrimary)
+                    Text("PERFORMANCE EDITION · ${BuildConfig.VERSION_NAME}",fontSize=10.sp,letterSpacing=1.sp,color=LauncherColors.gold)
+                }
+                TextButton(enabled=!busy,onClick={
+                    advanced=!advanced; prefs.edit().putBoolean("thor_advanced",advanced).apply()
+                    if(!advanced && selected.advanced) selected=LauncherTab.HOME
+                }) { Text(stringResource(if(advanced) R.string.thor_advanced else R.string.thor_simple)) }
+            }
+            if(aotBusy || aotMessage!=null) {
+                Column(Modifier.fillMaxWidth().background(LauncherColors.surface).padding(12.dp)) {
+                    Text(if(aotBusy) stringResource(R.string.aot_progress,aotPercent) else stringResource(aotMessage!!),color=LauncherColors.gold)
+                    if(aotBusy) LinearProgressIndicator(progress={aotPercent.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                }
+            }
+            Row(Modifier.weight(1f)) {
+                if(wide) Column(Modifier.width(210.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(8.dp)) {
+                    tabs.forEach { tab -> NavigationDrawerItem(
+                        label={Text(stringResource(tab.title),fontSize=13.sp)},
+                        selected=selected==tab,onClick={navigate(tab)},
+                        icon={Icon(painterResource(tab.icon),null,Modifier.size(20.dp))},
+                        modifier=Modifier.padding(vertical=2.dp),
+                        colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=LauncherColors.navSurface,
+                            selectedTextColor=LauncherColors.gold,selectedIconColor=LauncherColors.gold)) }
+                }
+                Column(Modifier.weight(1f)) {
+                    if(!wide) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        tabs.forEach { tab -> FilterChip(selected=selected==tab,onClick={navigate(tab)},
+                            enabled=!busy,label={Text(stringResource(tab.title))}) }
+                    }
+                    Crossfade(targetState=selected,label="thor-navigation",modifier=Modifier.weight(1f)) { tab ->
+                        when(tab) {
+                            LauncherTab.HOME -> ScreenColumn {
+                                Text("THOR",fontSize=44.sp,fontWeight=FontWeight.Black,letterSpacing=5.sp,color=LauncherColors.textPrimary)
+                                Text("GOD OF WAR III",color=LauncherColors.gold,letterSpacing=2.sp,fontSize=15.sp)
+                                Text(stringResource(R.string.thor_isolation_note),color=LauncherColors.textMuted,fontSize=13.sp)
+                                val folder=prefs.getString("game_dir",null)
+                                Text(folder?.substringAfterLast('/') ?: stringResource(R.string.game_folder_not_selected),color=LauncherColors.textMuted)
+                                Button(onClick=onStartGame,enabled=!busy && folder!=null,modifier=Modifier.fillMaxWidth().heightIn(min=60.dp),shape=RoundedCornerShape(14.dp)) {
+                                    Icon(painterResource(R.drawable.ic_play),null,Modifier.size(24.dp)); Spacer(Modifier.width(12.dp)); Text(stringResource(R.string.start_game_button),fontWeight=FontWeight.Bold)
+                                }
+                                OutlinedButton(onClick=onChooseGameFolder,enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_select_game)) }
+                                if(advanced) {
+                                    OutlinedButton(onClick=onChooseUpdateFolder,enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_select_update)) }
+                                    OutlinedButton(onClick=onInstallBasePkg,enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_install_pkg)) }
+                                    OutlinedButton(onClick=onInstallUpdatePkg,enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_install_update_pkg)) }
+                                }
+                                pkgInstallMessage?.let { Text(it,color=LauncherColors.textMuted) }
+                                OutlinedButton(onClick={navigate(LauncherTab.DIAGNOSTICS)},enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.thor_nav_diagnostics)) }
+                            }
+                            LauncherTab.PERFORMANCE -> ScreenColumn {
+                                SectionTitle(R.string.thor_performance_nav)
+                                Text(stringResource(R.string.fps_target_description),color=LauncherColors.textMuted)
+                                Button(onClick={popup=HomePopupKind.FPS}) { Text(stringResource(R.string.popup_fps_title)) }
+                                FrameGenerationCard(enabled=!busy)
+                            }
+                            LauncherTab.GRAPHICS -> ScreenColumn {
+                                SectionTitle(R.string.thor_graphics_nav)
+                                Text(stringResource(R.string.param_render_resolution_desc),color=LauncherColors.textMuted)
+                                Button(onClick={popup=HomePopupKind.VIDEO}) { Text(stringResource(R.string.popup_video_title)) }
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Text(stringResource(R.string.home_swap_rb),Modifier.weight(1f),color=LauncherColors.textPrimary)
+                                    Switch(checked=ini["swap_rb"]=="1",enabled=!busy,onCheckedChange={value ->
+                                        if(Gow3Ini.write(iniFile,mapOf("swap_rb" to if(value) "1" else "0"))) ini=ini+("swap_rb" to if(value) "1" else "0")
+                                    })
+                                }
+                                Text(stringResource(R.string.home_swap_rb_hint),color=LauncherColors.textMuted)
+                            }
+                            LauncherTab.DRIVERS -> ScreenColumn { SectionTitle(R.string.thor_drivers_nav); GpuDriverCard() }
+                            LauncherTab.MODS -> Column {
+                                Row(Modifier.padding(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick={popup=HomePopupKind.MODS}) { Text(stringResource(R.string.home_mods_action)) }
+                                    TextButton(onClick={popup=HomePopupKind.CHEATS}) { Text(stringResource(R.string.popup_cheats_title)) }
+                                }
+                                Box(Modifier.weight(1f)) { ModsScreen() }
+                            }
+                            LauncherTab.DIAGNOSTICS -> ThorDiagnosticsScreen(logs)
+                            LauncherTab.ARM64 -> ScreenColumn {
+                                SectionTitle(R.string.thor_arm64_title)
+                                Text(stringResource(R.string.thor_arm64_description),color=LauncherColors.textMuted)
+                                Button(onClick=onCompileAot,enabled=!busy) { Text(stringResource(R.string.home_compile_aot)) }
+                                OutlinedButton(onClick={navigate(LauncherTab.DIAGNOSTICS)},enabled=!busy) { Text(stringResource(R.string.thor_nav_diagnostics)) }
+                            }
+                            LauncherTab.SAVES -> ScreenColumn {
+                                SectionTitle(R.string.thor_saves_nav)
+                                SaveCard(hasSaves=SaveArchive.hasSaves(saves.savedataDir()),onExport={saves.launchExport(::result)},onImport={saves.launchImport(::result)})
+                            }
+                            LauncherTab.SETTINGS -> GeneralSettingsScreen(saves,logs,onChangeLanguage)
+                            LauncherTab.ABOUT -> AboutScreen(saves,logs,onChangeLanguage)
                         }
-                    } else if (aotMessage != null) {
-                        Text(stringResource(aotMessage), color = LauncherColors.gold, fontSize = 13.sp)
                     }
                 }
             }
-        },
-        bottomBar = { BottomNavigation(tab) { if (!aotBusy) selectedTab = it.ordinal } },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            Image(
-                painter = painterResource(R.drawable.bg_wallpaper),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.radialGradient(listOf(LauncherColors.backgroundTop.copy(alpha = 0.83f), LauncherColors.backgroundBottom.copy(alpha = 0.95f)), radius = 950f)),
-            )
-            when (tab) {
-                LauncherTab.HOME -> HomeScreen(onStartGame, onCompileAot, onChooseGameFolder,
-                    onChooseUpdateFolder, onInstallBasePkg, onInstallUpdatePkg, pkgInstallBusy, aotBusy,
-                    pkgInstallMessage, pkgGeneration, onChangeLanguage)
-                LauncherTab.MODS -> ModsScreen()
-                LauncherTab.DIAGNOSTICS -> ThorDiagnosticsScreen(logs)
-                LauncherTab.SETTINGS -> GeneralSettingsScreen(saves, logs, onChangeLanguage)
-                LauncherTab.ABOUT -> AboutScreen(saves, logs, onChangeLanguage)
-            }
         }
     }
+    popup?.let { kind -> HomePopup(kind,ini,{ values ->
+        val saved=Gow3Ini.write(iniFile,values); if(saved) ini=ini+values; saved
+    },close={popup=null}) }
 }
 
 @Composable
-private fun BottomNavigation(selectedTab: LauncherTab, onTabSelected: (LauncherTab) -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(LauncherColors.backgroundBottom)
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier
-                .widthIn(max = 620.dp)
-                .background(LauncherColors.backgroundBottom)
-                .padding(horizontal = 6.dp, vertical = 8.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(LauncherColors.navSurface)
-                .border(BorderStroke(1.dp, LauncherColors.gold.copy(alpha = 0.35f)), RoundedCornerShape(16.dp))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            NavItem(LauncherTab.HOME, selectedTab == LauncherTab.HOME, stringResource(R.string.nav_home), R.drawable.ic_home, onTabSelected)
-            NavItem(LauncherTab.MODS, selectedTab == LauncherTab.MODS, stringResource(R.string.nav_mods), R.drawable.ic_tune, onTabSelected)
-            NavItem(LauncherTab.DIAGNOSTICS, selectedTab == LauncherTab.DIAGNOSTICS, stringResource(R.string.thor_nav_diagnostics), R.drawable.ic_frames, onTabSelected)
-            NavItem(LauncherTab.SETTINGS, selectedTab == LauncherTab.SETTINGS, stringResource(R.string.nav_settings), R.drawable.ic_settings, onTabSelected)
-            NavItem(LauncherTab.ABOUT, selectedTab == LauncherTab.ABOUT, stringResource(R.string.nav_about), R.drawable.ic_info, onTabSelected)
-        }
-    }
-
-}
-
-@Composable
-private fun RowScope.NavItem(
-    tab: LauncherTab,
-    selected: Boolean,
-    label: String,
-    icon: Int,
-    onTabSelected: (LauncherTab) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .height(52.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) LauncherColors.crimson else Color.Transparent)
-            .clickable { onTabSelected(tab) },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp),
-            colorFilter = ColorFilter.tint(if (selected) LauncherColors.textPrimary else LauncherColors.gold))
-        Text(label, color = if (selected) LauncherColors.textPrimary else LauncherColors.textMuted, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, letterSpacing = 0.3.sp, maxLines = 1)
-    }
-}
+private fun SectionTitle(title: Int) { Text(stringResource(title),color=LauncherColors.textPrimary,fontSize=26.sp,fontWeight=FontWeight.Bold) }

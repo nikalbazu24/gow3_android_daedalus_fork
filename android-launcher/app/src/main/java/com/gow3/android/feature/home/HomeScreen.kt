@@ -64,7 +64,7 @@ internal fun HomeScreen(
 ) {
     val context = LocalContext.current
     val isBionic = ro.cobrabm.fexdroid.GpuDriverManager.supported(context)
-    val supportsAot = context.packageName == "com.gow3.android.bionic.ub2"
+    val supportsAot = ro.cobrabm.fexdroid.RuntimeVariant.nativeAot()
     var iniValues by remember { mutableStateOf(loadIni(context)) }
     var gameDir by remember(pkgGeneration) { mutableStateOf(currentGameDir(context)) }
     var updateDir by remember(pkgGeneration) { mutableStateOf(currentUpdateDir(context)) }

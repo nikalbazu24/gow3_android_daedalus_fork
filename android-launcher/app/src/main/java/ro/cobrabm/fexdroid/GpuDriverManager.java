@@ -226,9 +226,7 @@ public final class GpuDriverManager {
     }
 
     public static boolean supported(Context context) {
-        String packageName = context.getPackageName();
-        return "com.gow3.android.bionic".equals(packageName) ||
-            "com.gow3.android.bionic.ub2".equals(packageName);
+        return RuntimeVariant.bionic();
     }
     private static File root(Context context) { return new File(context.getFilesDir(),"gpu-drivers"); }
     public static String selected(Context context) {
@@ -238,7 +236,7 @@ public final class GpuDriverManager {
     // Never route Adreno, Exynos or unsupported Mali into the R30 renderer.
     private static Boolean maliRuntime;
     public static synchronized boolean useMaliRuntime(Context context) {
-        if (!"com.gow3.android.bionic.ub2".equals(context.getPackageName())) return false;
+        if (!RuntimeVariant.nativeAot()) return false;
         if (maliRuntime==null) maliRuntime=!adrenoCandidate() && maliCandidate();
         return maliRuntime;
     }

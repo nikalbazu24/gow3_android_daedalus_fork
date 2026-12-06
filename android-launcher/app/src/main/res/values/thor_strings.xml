@@ -13,4 +13,23 @@
     <string name="thor_export">Export diagnostics ZIP</string>
     <string name="thor_refresh">Refresh last session</string>
     <string name="thor_export_note">Includes original logs, frame and GPU CSV, device samples and session summary. Export after closing gameplay. No automatic upload.</string>
+    <string name="language_es">Español</string>
+    <string name="save_backup_failed">Backup failed. Save import cancelled; current saves were preserved.</string>
+    <string name="thor_game_language">Game language</string>
+    <string name="thor_game_language_note">Independent of the application language. Requires the corresponding language data in your game.</string>
+    <string name="thor_simple">Simple mode</string>
+    <string name="thor_advanced">Advanced mode</string>
+    <string name="thor_arm64_title">ARM64 and caches</string>
+    <string name="thor_arm64_description">Validate or compile the selected game. Caches remain private to Thor. No saves or caches are deleted by this screen.</string>
+    <string name="thor_isolation_note">Independent installation. Your Daedalus data remains in its own application. Select your game folder and explicitly import a save backup if needed.</string>
+    <string name="thor_session_metrics">Session history · unavailable values are shown as —</string>
+    <string name="thor_graph_label">FPS by recorded interval</string>
+    <string name="thor_metrics_limits">The in-game HUD shows live metrics. This screen reads the last session. Raw frametimes, 1%% lows, SoC temperature and GPU memory are unavailable; interval averages cannot substitute for them.</string>
+    <string name="thor_saves_nav">Save data</string>
+    <string name="thor_drivers_nav">GPU drivers</string>
+    <string name="thor_performance_nav">Performance</string>
+    <string name="thor_graphics_nav">Graphics</string>
+    <string name="thor_info_nav">Information</string>
+    <string name="thor_save_import_title">Restore save backup?</string>
+    <string name="thor_save_import_warning">This replaces Thor saves only. A backup is required before replacement. Daedalus saves are not accessed.</string>
 </resources>

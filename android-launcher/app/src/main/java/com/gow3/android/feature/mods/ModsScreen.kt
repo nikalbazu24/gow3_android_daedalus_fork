@@ -44,7 +44,7 @@ private val ub2Options = listOf(
 @Composable
 internal fun ModsScreen() {
     val context = LocalContext.current
-    val isUb2 = context.packageName == "com.gow3.android.bionic.ub2" && !GpuDriverManager.useMaliRuntime(context)
+    val isUb2 = ro.cobrabm.fexdroid.RuntimeVariant.nativeAot() && !GpuDriverManager.useMaliRuntime(context)
     val config = remember(context) { File(context.filesDir, "gow3port/gow3.ini") }
     var ini by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var saving by remember { mutableStateOf(false) }

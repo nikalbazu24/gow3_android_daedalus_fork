@@ -6,7 +6,162 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 
 /** English/Portuguese strings for the Android in-game drawer and dialogs. */
-final class UiText {
+public final class UiText {
+    private static final Map<String,String> ES = new LinkedHashMap<>();
+    static {
+        ES.put("Screen mode", "Modo de pantalla");
+        ES.put("Centered 16:9", "16:9 centrado");
+        ES.put("Stretch to fill", "Estirar para llenar");
+        ES.put("God of War III game folder", "Carpeta del juego God of War III");
+        ES.put("Choose folder", "Elegir carpeta");
+        ES.put("Not a God of War III folder", "No es una carpeta válida de God of War III");
+        ES.put("Choose again", "Elegir nuevamente");
+        ES.put("For God of War III 1.09 offline play. They switch at once, while you play.", "Para God of War III 1.09 sin conexión. Los cambios se aplican durante el juego.");
+        ES.put("Current-frame Qualcomm filter only. No temporal accumulation. The game stays at the selected resolution; it does not upscale to 720p or 1080p.", "Filtro Qualcomm del fotograma actual, sin acumulación temporal. Conserva la resolución seleccionada; no escala a 720p ni 1080p.");
+        ES.put("Current-frame Qualcomm filter only. No temporal accumulation. Uses the game resolution selected above; requires restart. Very high resolutions can use significantly more GPU memory.", "Filtro Qualcomm espacial, sin acumulación temporal. Usa la resolución seleccionada y requiere reinicio. Las resoluciones altas pueden consumir mucha más memoria gráfica.");
+        ES.put("Engine active: ", "Motor activo: ");
+        ES.put(" real FPS / ", " FPS reales / ");
+        ES.put(" displayed FPS", " FPS mostrados");
+        ES.put("Not active yet: enable it and start the game with your own Lossless.dll.", "Aún no está activo: actívalo e inicia el juego con tu propio Lossless.dll.");
+        ES.put("Performance HUD — FPS / GPU / CPU", "Indicadores de rendimiento — FPS / GPU / CPU");
+        ES.put("Show performance HUD", "Mostrar indicadores de rendimiento");
+        ES.put("Horizontal position", "Posición horizontal");
+        ES.put("Vertical position", "Posición vertical");
+        ES.put("Left", "Izquierda");
+        ES.put("Center", "Centro");
+        ES.put("Right", "Derecha");
+        ES.put("Top", "Arriba");
+        ES.put("Middle", "Centro");
+        ES.put("Bottom", "Abajo");
+        ES.put("Performance HUD", "Indicadores de rendimiento");
+        ES.put("Cannot save performance HUD settings.", "No se pudieron guardar los indicadores de rendimiento.");
+        ES.put("Bloodframe · Native frame generation", "Bloodframe · Generación de fotogramas");
+        ES.put("Performance model (recommended)", "Modelo de rendimiento (recomendado)");
+        ES.put("FP16 shaders · Adreno 830 (recommended)", "Shaders FP16 · Adreno 830 (recomendado)");
+        ES.put("Motion flow: %.2f (lower = faster)", "Flujo de movimiento: %.2f (menor = más rápido)");
+        ES.put("Apply live", "Aplicar durante el juego");
+        ES.put("Frame generation", "Generación de fotogramas");
+        ES.put("Lossless.dll found", "Lossless.dll disponible");
+        ES.put("Lossless.dll missing: import it in Settings → General. The engine cannot start without it.", "Falta Lossless.dll: impórtalo desde Configuración. La generación de fotogramas lo necesita.");
+        ES.put("Native Bloodframe · directly adapted from Bloodborne Android. Generated frames are inserted between real game frames, using shaders in your own Lossless.dll.", "Bloodframe adaptado de Bloodborne Android. Inserta fotogramas generados entre los reales mediante los shaders de tu propio Lossless.dll.");
+        ES.put("The Bloodborne fix uses the original FP16 / FP32 SPIR-V shaders from Lossless.dll. Old DXBC translations may cause ghosting on Adreno 8xx.", "La corrección utiliza los shaders SPIR-V FP16 / FP32 originales de Lossless.dll. Las traducciones DXBC antiguas pueden producir estelas en Adreno 8xx.");
+        ES.put("OFF keeps centered 16:9. ON stretches to fill without cropping. System bars stay hidden in both modes.", "Desactivado mantiene 16:9 centrado. Activado estira sin recortar. Las barras del sistema permanecen ocultas.");
+        ES.put("DODGE", "ESQUIVAR");
+        ES.put("DRAG", "ARRASTRAR");
+        ES.put("DONE", "LISTO");
+        ES.put("Anisotropic filtering", "Filtrado anisotrópico");
+        ES.put("Game default", "Predeterminado del juego");
+        ES.put("Swipe left or press A to return", "Desliza a la izquierda o pulsa A para volver");
+        ES.put("Game", "Juego");
+        ES.put("Resume game", "Continuar juego");
+        ES.put("Restart game", "Reiniciar juego");
+        ES.put("Unsaved progress is lost", "Se pierde el progreso no guardado");
+        ES.put("Restart God of War III?", "¿Reiniciar God of War III?");
+        ES.put("Any unsaved progress will be lost.", "Se perderá el progreso que no hayas guardado.");
+        ES.put("Cancel", "Cancelar");
+        ES.put("Restart", "Reiniciar");
+        ES.put("Graphics", "Gráficos");
+        ES.put("Graphics settings", "Configuración gráfica");
+        ES.put("Controls", "Controles");
+        ES.put("Swap Square/Triangle", "Intercambiar cuadrado y triángulo");
+        ES.put("On-screen controller", "Controles en pantalla");
+        ES.put("Edit controller layout", "Editar distribución de controles");
+        ES.put("Drag and resize the buttons", "Arrastra y ajusta el tamaño de los botones");
+        ES.put("Reset controller layout", "Restablecer distribución de controles");
+        ES.put("CPU mode", "Modo de CPU");
+        ES.put("Restarting the game loses unsaved progress.", "Reiniciar el juego descarta el progreso no guardado.");
+        ES.put("Preparing local ARM64 compilation…", "Preparando compilación ARM64 local…");
+        ES.put("Compiling ARM64 on this device…", "Compilando ARM64 en este dispositivo…");
+        ES.put("Local ARM64 compilation complete. Return and start the game.", "Compilación ARM64 completada. Vuelve e inicia el juego.");
+        ES.put("ARM64 AOT requires a compatible ARMv8.2 CPU.", "ARM64 AOT requiere una CPU ARMv8.2 compatible.");
+        ES.put("Local ARM64 compilation failed. See logs/android-game.log.", "Falló la compilación ARM64. Exporta el diagnóstico desde Command Center.");
+        ES.put("Optional quality reductions. Restart required.", "Reducciones opcionales de calidad. Requieren reinicio.");
+        ES.put("Exit", "Salir");
+        ES.put("Return to launcher", "Volver a Thor");
+        ES.put("Return to launcher?", "¿Volver a Thor?");
+        ES.put("Return", "Volver");
+        ES.put("Quit game", "Cerrar juego");
+        ES.put("Quit God of War III?", "¿Cerrar God of War III?");
+        ES.put("Quit", "Cerrar");
+        ES.put("God of War III for Android", "God of War III para Android");
+        ES.put("Restarting God of War III…", "Reiniciando God of War III…");
+        ES.put("Starting God of War III…", "Iniciando God of War III…");
+        ES.put("No upscaling", "Sin escalado");
+        ES.put("no FPS limit", "sin límite de FPS");
+        ES.put(" FPS limit", " límite de FPS");
+        ES.put("Off", "Desactivado");
+        ES.put("On", "Activado");
+        ES.put("Startup black screen fix", "Corregir pantalla negra al iniciar");
+        ES.put("Texture corruption fix", "Corregir texturas dañadas");
+        ES.put("OFF keeps the original arena. Texture errors or crashes may occur, especially at higher resolutions. Requires restart.", "Desactivado conserva la memoria original. Puede causar errores de texturas o cierres con resoluciones altas. Requiere reinicio.");
+        ES.put("Render resolution", "Resolución de renderizado");
+        ES.put("Choose the game rendering resolution. Changes apply after restart.", "Selecciona la resolución interna del juego. Se aplica al reiniciar.");
+        ES.put("Image", "Imagen");
+        ES.put("Sharpening", "Enfoque");
+        ES.put("Sharpness: ", "Nitidez: ");
+        ES.put("Show FPS", "Mostrar FPS");
+        ES.put("Game effects", "Efectos del juego");
+        ES.put("Disable dynamic shadows", "Desactivar sombras dinámicas");
+        ES.put("MSAA 1x (experimental)", "MSAA 1x (experimental)");
+        ES.put("Coarse shading of transparent effects", "Sombreado simplificado de transparencias");
+        ES.put("Texture LOD +0.5", "LOD de texturas +0.5");
+        ES.put("Optional quality reductions. Transparent VRS is not particle count; texture LOD is not geometry LOD. Restart required.", "Reducciones opcionales de calidad. El VRS de transparencias no cambia la cantidad de partículas. El LOD de texturas no cambia la geometría. Requiere reinicio.");
+        ES.put("FPS limit", "Límite de FPS");
+        ES.put("Unlimited", "Sin límite");
+        ES.put("30 (the game's own)", "30 (original del juego)");
+        ES.put("Above 30 uses the community frame-rate patch (game timing follows the real frame time).", "Más de 30 utiliza el parche comunitario de FPS. La temporización sigue el tiempo real de los fotogramas.");
+        ES.put("Apply & restart", "Aplicar y reiniciar");
+        ES.put("Apply", "Aplicar");
+        ES.put("The settings could not be saved.", "No se pudo guardar la configuración.");
+        ES.put("Frames", "Fotogramas");
+        ES.put("2× frames", "2× fotogramas");
+        ES.put("3× frames", "3× fotogramas");
+        ES.put("4× frames", "4× fotogramas");
+        ES.put("Flow scale", "Escala de flujo");
+        ES.put("Performance mode", "Modo de rendimiento");
+        ES.put("1.0 (best quality)", "1.0 (mejor calidad)");
+        ES.put("0.25 (fastest)", "0.25 (más rápido)");
+        ES.put("Game settings", "Configuración del juego");
+        ES.put("Cheats", "Trucos");
+        ES.put("Cheats applied", "Trucos aplicados");
+        ES.put("The cheats could not be saved", "No se pudieron guardar los trucos");
+        ES.put("Skip the online/offline screen", "Omitir selección de conexión");
+        ES.put("Start straight at the main menu, offline (there is no PSN here)", "Ir al menú principal sin conexión (PSN no está disponible)");
+        ES.put("Skip startup intros", "Omitir introducciones");
+        ES.put("The logos and intro movie at start", "Logotipos y video inicial");
+        ES.put("Free camera", "Cámara libre");
+        ES.put("Toggle it with Cross + L3", "Alternar con cruz + L3");
+        ES.put("Debug menu", "Menú de depuración");
+        ES.put("The game's own debug menu; needs its font files", "Menú de depuración del juego; requiere sus archivos de fuentes");
+        ES.put("Infinite health", "Vida infinita");
+        ES.put("Your HP refills to full every frame", "La vida se restablece en cada fotograma");
+        ES.put("These are patches to the game: Apply restarts it (unsaved progress is lost).", "Aplicar los parches reinicia el juego y descarta el progreso no guardado.");
+        ES.put("Open game menu", "Abrir menú del juego");
+        ES.put("Controller style", "Estilo de controles");
+        ES.put("Actions", "Acciones");
+        ES.put("Classic", "Clásico");
+        ES.put("Frame generation (Bloodframe)", "Generación de fotogramas (Bloodframe)");
+        ES.put("Performance HUD — position / FPS / GPU / CPU", "Indicadores — posición / FPS / GPU / CPU");
+        ES.put("GSR2 spatial filter (no temporal)", "Filtro espacial GSR2 (sin reconstrucción temporal)");
+        ES.put("MSAA 1x", "MSAA 1x");
+        ES.put("OK", "Aceptar");
+        ES.put("Enter text", "Introducir texto");
+        ES.put("No FPS limit", "Sin límite de FPS");
+        ES.put("Restoring controller layout", "Restaurando distribución de controles");
+        ES.put("x (native)", "x (nativo)");
+        ES.put("Start the game before capturing GSR2.", "Inicia el juego antes de capturar GSR2.");
+        ES.put("Online/offline screen shown", "Pantalla de conexión visible");
+        ES.put("Options", "Opciones");
+        ES.put("No mods installed", "No hay mods instalados");
+        ES.put("Runtime installation failed", "Falló la instalación del runtime");
+        ES.put("Target FPS", "FPS objetivo");
+        ES.put("The engine and virtual VBlank follow the selected FPS. Screen refresh does not lower the rendering target.", "El motor y el VBlank virtual siguen los FPS seleccionados. La frecuencia de la pantalla no reduce el objetivo de renderizado.");
+        ES.put("Choose the God of War III game folder.", "Selecciona la carpeta de God of War III.");
+        ES.put("That location", "Esa ubicación");
+        ES.put(" has no eboot.bin.", " no contiene eboot.bin.");
+        ES.put("Capture GSR2 temporal scaling", "Capturar diagnóstico GSR2");
+        ES.put("Capture GSR2 render stages", "Capturar etapas de renderizado GSR2");
+    }
     private static final Map<String,String> PT = new LinkedHashMap<>();
     static {
         PT.put("Screen mode", "Modo de tela");
@@ -160,24 +315,28 @@ final class UiText {
         PT.put("Target FPS", "FPS desejado");
         PT.put("The engine and virtual VBlank follow the selected FPS. Screen refresh does not lower the rendering target.", "O motor e o VBlank virtual seguem o FPS escolhido. A frequência da tela não reduz a meta de renderização.");
     }
-    static boolean portuguese(Context context) {
-        String language=context.getSharedPreferences("gow3", Context.MODE_PRIVATE).getString("language", "system");
-        return "pt".equals(language) || ("system".equals(language) &&
-            "pt".equals(android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0).getLanguage()));
+    public static Locale locale(Context context) {
+        String language=context.getSharedPreferences("gow3",Context.MODE_PRIVATE).getString("language",
+            com.gow3.android.BuildConfig.THOR_INDEPENDENT ? "es" : "system");
+        if ("system".equals(language)) language=android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0).getLanguage();
+        if ("es".equals(language)) return new Locale("es");
+        if ("pt".equals(language)) return new Locale("pt","BR");
+        return Locale.ENGLISH;
     }
+    static boolean portuguese(Context context) { return "pt".equals(locale(context).getLanguage()); }
     static String gameLanguage(Context context) {
-        if (!portuguese(context)) return "1";
-        android.content.SharedPreferences prefs=context.getSharedPreferences("gow3",Context.MODE_PRIVATE);
-        return com.gow3.android.data.GameSfo.portugueseLanguage(
-            prefs.getString("game_dir",null),prefs.getString("update_dir",null));
+        String value=context.getSharedPreferences("gow3",Context.MODE_PRIVATE).getString("game_language","1");
+        return java.util.Arrays.asList("1","3","7","17","20").contains(value) ? value : "1";
     }
-    static String get(Context context, String text) {
-        if (text == null || !portuguese(context)) return text;
-        String translated = PT.get(text);
+    public static String get(Context context, String text) {
+        String language=locale(context).getLanguage();
+        if (text == null || "en".equals(language)) return text;
+        Map<String,String> dictionary="es".equals(language)?ES:PT;
+        String translated = dictionary.get(text);
         if (translated != null) return translated;
-        for (Map.Entry<String,String> entry : PT.entrySet()) {
+        for (Map.Entry<String,String> entry : dictionary.entrySet()) {
             if (text.equals(entry.getKey().toUpperCase(Locale.ROOT)))
-                return entry.getValue().toUpperCase(new Locale("pt", "BR"));
+                return entry.getValue().toUpperCase(locale(context));
         }
         // Translate individual summary segments (e.g. "On · Left / Top")
         // without changing their dynamic values, paths or version numbers.
@@ -188,7 +347,7 @@ final class UiText {
             return String.join(separator,parts);
         }
         for (String key : new String[]{"God of War III for Android", "No upscaling", "no FPS limit", " FPS limit", "Sharpness: ", "x (native)"})
-            text = text.replace(key, PT.get(key));
+            text = text.replace(key, dictionary.getOrDefault(key,key));
         return text;
     }
     private UiText() {}

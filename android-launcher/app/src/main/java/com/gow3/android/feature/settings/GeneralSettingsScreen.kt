@@ -109,6 +109,8 @@ internal fun GeneralSettingsScreen(saves: SaveManager, logs: LogManager,
             fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp)
         Text(stringResource(R.string.settings_language_section), color = LauncherColors.gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         LanguageSetting(onChangeLanguage)
+        GameLanguageSetting()
+
         Text(stringResource(R.string.settings_gameplay_section), color = LauncherColors.gold,
             fontSize = 15.sp, fontWeight = FontWeight.Bold)
         GameplayPreferenceSwitch(
@@ -273,5 +275,27 @@ private fun GameplayPreferenceSwitch(
         androidx.compose.material3.Switch(
             checked = checked, onCheckedChange = onCheckedChange, enabled = enabled
         )
+    }
+}
+
+@Composable
+private fun GameLanguageSetting() {
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("gow3", android.content.Context.MODE_PRIVATE)
+    var language by remember { mutableStateOf(prefs.getString("game_language", "1")) }
+    Column(Modifier.fillMaxWidth().background(LauncherColors.surface, RoundedCornerShape(12.dp)).padding(14.dp)) {
+        Text(stringResource(R.string.thor_game_language), color = LauncherColors.gold)
+        Text(stringResource(R.string.thor_game_language_note), color = LauncherColors.textMuted, fontSize = 12.sp)
+        listOf("1" to "English", "3" to "Español (España)", "20" to "Español (Latinoamérica)",
+            "7" to "Português (Portugal)", "17" to "Português (Brasil)").forEach { (value,label) ->
+            Row(Modifier.fillMaxWidth().clickable {
+                if (prefs.edit().putString("game_language",value).commit()) language=value
+            }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                androidx.compose.material3.RadioButton(selected=language==value, onClick={
+                    if (prefs.edit().putString("game_language",value).commit()) language=value
+                })
+                Text(label, color=LauncherColors.textPrimary)
+            }
+        }
     }
 }

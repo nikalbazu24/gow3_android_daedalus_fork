@@ -40,10 +40,6 @@ internal class LogManager(private val activity: Activity) {
      * 选择器。其他情况下，结果通过 activity 的 legacy 回调经由 [onActivityResult] 到达。
      */
     fun launchExport(onResult: (LogResult) -> Unit) {
-        if (!LogArchive.hasLogs(logsDir())) {
-            onResult(LogResult.Failed(activity.getString(R.string.log_no_logs)))
-            return
-        }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/zip"
@@ -82,11 +78,9 @@ internal class LogManager(private val activity: Activity) {
      */
     private fun exportTo(uri: Uri): LogResult {
         val logs = logsDir()
-        if (!LogArchive.hasLogs(logs)) return LogResult.Failed(activity.getString(R.string.log_no_logs))
-        val temporary = File(activity.filesDir, "gow3port/.export-logs.tmp")
-        temporary.delete()
+        val temporary = File.createTempFile("thor-diagnostics-", ".zip", activity.cacheDir)
         return try {
-            LogArchive.pack(logs, temporary, diagnostics = true)
+            LogArchive.pack(logs, temporary, diagnostics = true, extras = ThorDiagnostics.snapshot(activity))
             val output = activity.contentResolver.openOutputStream(uri)
                 ?: return LogResult.Failed(activity.getString(R.string.log_write_failed))
             output.use { out ->

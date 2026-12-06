@@ -1,16 +1,35 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="thor_nav_diagnostics">Diagnóstico</string>
-    <string name="thor_diagnostics_title">Centro de rendimiento</string>
-    <string name="thor_diagnostics_description">Último registro del juego. La medición del dispositivo comienza automáticamente al jugar.</string>
-    <string name="thor_mean_fps">FPS medio por intervalo</string>
-    <string name="thor_peak_gpu">Carga máxima GPU</string>
-    <string name="thor_worst_frame">Peor fotograma</string>
-    <string name="thor_compiles">Compilaciones</string>
-    <string name="thor_samples">Intervalos FPS: %1$d · Muestras GPU: %2$d</string>
-    <string name="thor_read_error">No se pudo leer el registro.</string>
-    <string name="thor_sensor_note">Se exportan temperatura de batería, corriente, voltaje, estado térmico y RAM disponible cuando el sistema los proporciona. No se estiman temperatura del SoC ni ventilador.</string>
-    <string name="thor_export">Exportar diagnóstico ZIP</string>
-    <string name="thor_refresh">Actualizar última sesión</string>
-    <string name="thor_export_note">Incluye logs originales, CSV de FPS y GPU, muestras del dispositivo y resumen de sesión. Exportar después de cerrar el juego. Sin envío automático.</string>
+  <string name="thor_nav_diagnostics">Command Center</string>
+  <string name="thor_diagnostics_title">Command Center</string>
+  <string name="thor_diagnostics_description">Historial de la última sesión. La medición del dispositivo comienza al jugar.</string>
+  <string name="thor_mean_fps">FPS medios por intervalo</string>
+  <string name="thor_peak_gpu">Carga máxima de GPU</string>
+  <string name="thor_worst_frame">Peor fotograma registrado</string>
+  <string name="thor_compiles">Compilaciones de shaders</string>
+  <string name="thor_samples">Intervalos FPS: %1$d · Muestras GPU: %2$d</string>
+  <string name="thor_read_error">No se pudo leer el registro del juego.</string>
+  <string name="thor_sensor_note">Se registran temperatura de batería, corriente, voltaje, estado térmico y RAM disponible cuando Android los proporciona. No se infieren la temperatura del SoC ni la velocidad del ventilador.</string>
+  <string name="thor_export">Exportar diagnóstico ZIP</string>
+  <string name="thor_refresh">Actualizar última sesión</string>
+  <string name="thor_export_note">Incluye registros, CSV, configuración, dispositivo, versión y commit. Exporta después de cerrar el juego. Los registros pueden contener rutas. No se envían automáticamente.</string>
+  <string name="language_es">Español</string>
+  <string name="save_backup_failed">Falló el respaldo. Se canceló la importación y se conservaron las partidas actuales.</string>
+  <string name="thor_game_language">Idioma del juego</string>
+  <string name="thor_game_language_note">Independiente del idioma de Thor. Requiere los archivos del idioma correspondiente en tu juego.</string>
+  <string name="thor_simple">Modo sencillo</string>
+  <string name="thor_advanced">Modo avanzado</string>
+  <string name="thor_arm64_title">ARM64 y cachés</string>
+  <string name="thor_arm64_description">Valida o compila el juego seleccionado. Las cachés son privadas de Thor. Esta pantalla no elimina partidas ni cachés.</string>
+  <string name="thor_isolation_note">Instalación independiente. Los datos de Daedalus permanecen en su aplicación. Selecciona la carpeta del juego e importa un respaldo de partidas solo si lo necesitas.</string>
+  <string name="thor_session_metrics">Historial de sesión · los valores no disponibles aparecen como —</string>
+  <string name="thor_graph_label">FPS por intervalo registrado</string>
+  <string name="thor_metrics_limits">Los indicadores durante el juego muestran datos en vivo. Esta pantalla lee la última sesión. No dispone de frametimes individuales, mínimos del 1 %, temperatura del SoC ni memoria de GPU. Los promedios por intervalo no sustituyen esas métricas.</string>
+  <string name="thor_saves_nav">Partidas guardadas</string>
+  <string name="thor_drivers_nav">Controladores GPU</string>
+  <string name="thor_performance_nav">Rendimiento</string>
+  <string name="thor_graphics_nav">Gráficos</string>
+  <string name="thor_info_nav">Información</string>
+  <string name="thor_save_import_title">¿Restaurar respaldo de partidas?</string>
+  <string name="thor_save_import_warning">Se reemplazarán solo las partidas de Thor, después de crear un respaldo obligatorio. No se accede a las partidas de Daedalus.</string>
 </resources>

@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (!gameFolderManager.hasGameFolder()) return
-        if (packageName != "com.gow3.android.bionic.ub2") {
+        if (!ro.cobrabm.fexdroid.RuntimeVariant.nativeAot()) {
             if (play) startActivity(Intent(this, ro.cobrabm.fexdroid.GameActivity::class.java))
             return
         }

@@ -131,10 +131,12 @@ internal object SaveArchive {
 
     /** 将已校验的归档解压到 [staging]（它将成为新的 `savedata`）。 */
     fun extract(input: InputStream, staging: File) {
+        val seen = HashSet<String>()
         ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val name = entry.name
+                require(validateEntry(name, seen, null) == null) { "Unsafe save archive entry" }
                 if (name == ROOT || name == "$ROOT/") continue
                 val relative = name.removePrefix("$ROOT/")
                 val target = File(staging, relative)
@@ -146,6 +148,15 @@ internal object SaveArchive {
                 }
             }
         }
+    }
+
+    /** A failed backup must never authorize replacement of the active saves. */
+    fun backupExisting(savedata: File, backups: File): File? {
+        if (!hasSaves(savedata)) return null
+        if (!backups.isDirectory && !backups.mkdirs()) throw java.io.IOException("Cannot create save backup")
+        val target = File(backups, backupName(backups, stamp()))
+        if (!savedata.copyRecursively(target)) throw java.io.IOException("Cannot complete save backup")
+        return target
     }
 
     /**

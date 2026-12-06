@@ -97,10 +97,14 @@ def main():
     p.add_argument('--aapt',required=True)
     p.add_argument('--ubo-test', action='store_true')
     p.add_argument('--dual-release', action='store_true')
+    p.add_argument('--thor-independent', action='store_true')
     a=p.parse_args()
+    if a.thor_independent and not a.dual_release: p.error('Thor requires --dual-release')
     badging=subprocess.check_output([a.aapt,'dump','badging',str(a.apk)],text=True)
     package = 'com.gow3.android.bionic.ub2' if (a.ubo_test or a.dual_release) else 'com.gow3.android.bionic'
     version = '3.0.0 - Bionic' if a.dual_release else '2.1.8-bionic'
+    if a.thor_independent:
+        package, version = 'com.thor.gow3.android', '0.4.0-alpha01'
     for expected in [f"name='{package}'","sdkVersion:'30'","targetSdkVersion:'28'",
                      "native-code: 'arm64-v8a'",f"versionName='{version}'"]:
         if expected not in badging:raise ValueError('APK identity mismatch: '+expected)
@@ -108,7 +112,8 @@ def main():
         apk.getinfo('lib/arm64-v8a/libgow3present.so')
         validate_payload(apk.read('assets/runtime.payload'),apk.read('assets/runtime.sha256').decode(),native_only=a.ubo_test or a.dual_release)
         if a.dual_release:
-            if "versionCode='2010843'" not in badging or 'Daedalus UB2 Test' in badging:
+            code = "40001" if a.thor_independent else "2010843"
+            if f"versionCode='{code}'" not in badging or 'Daedalus UB2 Test' in badging:
                 raise ValueError('Release version or app label mismatch')
             apk.getinfo('lib/arm64-v8a/libgow3present_mali.so')
             validate_payload(apk.read('assets/runtime.mali.payload'),apk.read('assets/runtime.mali.sha256').decode(),native_only=True,application_id='com.gow3.android.bionic.malitest')

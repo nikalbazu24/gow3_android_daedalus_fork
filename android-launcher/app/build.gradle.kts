@@ -5,6 +5,10 @@ plugins {
 
 val bionicRuntime = providers.gradleProperty("gow3Bionic").orNull == "true"
 val bionicUboTest = providers.gradleProperty("gow3BionicUboTest").orNull == "true"
+val thorIndependent = providers.gradleProperty("thorIndependent").orNull == "true"
+val thorCommit = providers.gradleProperty("thorCommit").orNull ?: "local-unversioned"
+require(thorCommit.matches(Regex("[a-zA-Z0-9-]{7,64}"))) { "Invalid Thor commit identifier" }
+require(!thorIndependent || (bionicRuntime && bionicUboTest)) { "Thor requires the native UB2 runtime" }
 
 android {
     namespace = "com.gow3.android"
@@ -19,6 +23,7 @@ android {
         versionCode = 2010800
         versionName = "2.1.8"
         manifestPlaceholders["appLabel"] = "@string/app_name"
+        manifestPlaceholders["appIcon"] = "@drawable/icon"
         if (bionicRuntime) {
             applicationId = "com.gow3.android.bionic"
             minSdk = 30
@@ -34,6 +39,17 @@ android {
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("boolean", "BIONIC_RUNTIME", bionicRuntime.toString())
+        buildConfigField("boolean", "NATIVE_AOT", (bionicRuntime && bionicUboTest).toString())
+        buildConfigField("boolean", "THOR_INDEPENDENT", thorIndependent.toString())
+        buildConfigField("String", "THOR_COMMIT", "\"$thorCommit\"")
+        if (thorIndependent) {
+            applicationId = "com.thor.gow3.android"
+            manifestPlaceholders["appIcon"] = "@drawable/ic_thor"
+            versionCode = 40001
+            versionName = "0.4.0-alpha01"
+            manifestPlaceholders["appLabel"] = "Thor — Performance Edition"
+        }
     }
 
     buildTypes {
@@ -62,6 +78,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         jniLibs {

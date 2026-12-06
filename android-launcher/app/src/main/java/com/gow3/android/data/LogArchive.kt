@@ -27,10 +27,11 @@ internal object LogArchive {
     fun stamp(now: Date = Date()): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(now)
 
     /** 将整个 [logs] 目录树写入 [target] 的 zip，条目保留 `logs/` 前缀。 */
-    fun pack(logs: File, target: File, diagnostics: Boolean = false) {
+    fun pack(logs: File, target: File, diagnostics: Boolean = false, extras: Map<String, String> = emptyMap()) {
         val root = logs.parentFile ?: throw IllegalStateException("logs has no parent directory")
         ZipOutputStream(target.outputStream().buffered()).use { zip ->
-            logs.walkTopDown().forEach { file ->
+            logs.walkTopDown().onEnter { !java.nio.file.Files.isSymbolicLink(it.toPath()) }
+                .filter { it.exists() && !java.nio.file.Files.isSymbolicLink(it.toPath()) }.forEach { file ->
                 val relative = file.relativeTo(root).invariantSeparatorsPath
                 if (file.isDirectory) {
                     zip.putNextEntry(ZipEntry("$relative/"))
@@ -48,6 +49,13 @@ internal object LogArchive {
                     zip.write(contents.toByteArray(Charsets.UTF_8))
                     zip.closeEntry()
                 }
+            }
+            for ((name, contents) in extras) {
+                require(name.startsWith("diagnostics/") && name.split('/').none { it == ".." || it.isEmpty() }
+                    && !name.contains('\\')) { "Unsafe diagnostic entry" }
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(contents.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
             }
         }
     }

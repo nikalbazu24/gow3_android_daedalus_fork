@@ -89,6 +89,15 @@ internal class SaveManager(private val activity: Activity) {
      * 选择器、归档被拒绝和替换失败都会以 [SaveResult] 返回，绝不会抛异常。
      */
     fun launchImport(onResult: (SaveResult) -> Unit) {
+        android.app.AlertDialog.Builder(activity)
+            .setTitle(R.string.thor_save_import_title)
+            .setMessage(R.string.thor_save_import_warning)
+            .setNegativeButton(R.string.popup_cancel) { _, _ -> onResult(SaveResult.Cancelled) }
+            .setOnCancelListener { onResult(SaveResult.Cancelled) }
+            .setPositiveButton(R.string.popup_apply) { _, _ -> chooseImport(onResult) }.show()
+    }
+
+    private fun chooseImport(onResult: (SaveResult) -> Unit) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/zip"
@@ -178,12 +187,8 @@ internal class SaveManager(private val activity: Activity) {
 
     /** 将当前存档复制到带时间戳的备份目录；没有可备份内容时返回 null。 */
     private fun backupExisting(savedata: File): File? {
-        if (!SaveArchive.hasSaves(savedata)) return null
-        val root = savedataBackupsDir()
-        if (!root.isDirectory && !root.mkdirs()) return null
-        val target = File(root, SaveArchive.backupName(root, SaveArchive.stamp()))
-        if (!savedata.copyRecursively(target)) return null
-        return target
+        return try { SaveArchive.backupExisting(savedata, savedataBackupsDir()) }
+        catch (error: Exception) { throw java.io.IOException(activity.getString(R.string.save_backup_failed), error) }
     }
 
     /** 把纯逻辑的 [SaveArchiveProblem] 映射为本地化提示文本。 */

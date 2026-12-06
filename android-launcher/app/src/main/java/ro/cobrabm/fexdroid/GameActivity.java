@@ -97,7 +97,7 @@ public final class GameActivity extends Activity {
 
     @Override protected void attachBaseContext(android.content.Context base) {
         android.content.res.Configuration config=new android.content.res.Configuration(base.getResources().getConfiguration());
-        config.setLocale(UiText.portuguese(base)?new java.util.Locale("pt","BR"):java.util.Locale.ENGLISH);
+        config.setLocale(UiText.locale(base));
         super.attachBaseContext(base.createConfigurationContext(config));
     }
 
@@ -429,7 +429,7 @@ public final class GameActivity extends Activity {
 
     private void restartGame() {
         closeDrawer(); status.setText(UiText.get(this, "Restarting God of War III…")); status.setVisibility(View.VISIBLE);
-        if ("com.gow3.android.bionic.ub2".equals(getPackageName())) {
+        if (RuntimeVariant.nativeAot()) {
             if (aotRedirecting) return;
             aotRedirecting=true;
             worker.execute(() -> { stopGame(); main.post(this::returnToArm64Launcher); });
@@ -676,7 +676,7 @@ public final class GameActivity extends Activity {
         if (updateDir!=null) env.put("GOW3_PATCH_DIR",updateDir);
         if (bionicRuntime()) {
             GpuDriverManager.configureEnvironment(this,env);
-            if ("com.gow3.android.bionic.ub2".equals(getPackageName())) {
+            if (RuntimeVariant.nativeAot()) {
                 env.put("GOW3_CPU_AOT","1");
             }
             env.put("GOW3_SCREEN_W","1280"); env.put("GOW3_SCREEN_H","720");
@@ -921,7 +921,7 @@ public final class GameActivity extends Activity {
         // modal dialog still covers the user's view or while the drawer
         // animation is being dismissed.
         new AlertDialog.Builder(this)
-            .setTitle("Capture GSR2 temporal scaling")
+            .setTitle(UiText.get(this,"Capture GSR2 temporal scaling"))
             .setMessage("Move the camera during gameplay. After pressing Start, " +
                 "capture arms in three seconds and waits for six GSR2 temporal frames " +
                 "(reset=0, valid camera motion), skipping spatial fallback frames. " +
@@ -961,7 +961,7 @@ public final class GameActivity extends Activity {
             return;
         }
         new AlertDialog.Builder(this)
-            .setTitle("Capture GSR2 render stages")
+            .setTitle(UiText.get(this,"Capture GSR2 render stages"))
             .setMessage("Capture the actual VideoOut framebuffer after draws 1, 16, " +
                 "every draw 17-48, and sparse later draws (up to 256), from the " +
                 "same presented flip. VS/PS shaders and depth state are logged. " +
@@ -1141,7 +1141,7 @@ public final class GameActivity extends Activity {
                         // run-gow3.sh exits 4 when Vulkan/Turnip cannot initialize: the driver
                         // failure must not be reported as validated texture integrity.
                         if (code==4) error("Graphics initialization failed (Vulkan/Turnip). See logs/android-game.log.");
-                        else if (code==7 && "com.gow3.android.bionic.ub2".equals(getPackageName()))
+                        else if (code==7 && RuntimeVariant.nativeAot())
                             main.post(this::returnToArm64Launcher);
                         else if (code==6) error("ARM64 AOT requires a compatible ARMv8.2 CPU.");
                         else if (code==5) error("Local ARM64 compilation failed. See logs/android-game.log.");
