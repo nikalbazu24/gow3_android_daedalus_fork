@@ -37,6 +37,11 @@ Registrar si reaparece el efecto, los FPS y los tiempos de fotograma de la misma
 escena. Si hay un cierre de memoria, conservar las líneas THOR_VULKAN_BUFFER_OOM
 y THOR_VULKAN_HEAP junto al resto del ZIP. Los tamaños de heaps y las estimaciones
 de VMA no equivalen a RAM disponible ni identifican qué heap rechazó la solicitud.
+Si aparece THOR_VULKAN_STAGING_RECLAIM, el runtime liberó búferes temporales e
+intentó de nuevo la reserva una vez. Contrastar con el resultado de la sesión
+antes de atribuirle la recuperación. Los tests de escritorio y QEMU inyectan
+el fallo y comprueban las condiciones de reintento y de protección. Los efectos
+de magia y la estabilidad sostenida aún se deben probar en el Odin.
 
 ## Estado tras el ZIP 005402
 

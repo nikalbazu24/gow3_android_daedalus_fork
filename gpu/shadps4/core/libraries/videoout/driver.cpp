@@ -103,6 +103,7 @@ void VideoOutDriver::SwapThread(std::stop_token token) {
         {
             std::unique_lock lock{swap_mutex};
             swap_busy = false;
+            if (presentation_checkpoint.IsRequested()) swap_cv.notify_all();
             if (!swap_cv.wait(lock, token, [this] { return !swap_queue.empty(); })) {
                 return;
             }
@@ -114,7 +115,50 @@ void VideoOutDriver::SwapThread(std::stop_token token) {
     }
 }
 
-VideoOutDriver::~VideoOutDriver() = default;
+VideoOutDriver::~VideoOutDriver() {
+    present_thread.request_stop();
+    request_cv.notify_all();
+    present_thread.join();
+    // The swap worker observes the checkpoint gate. Join it before destroying
+    // the gate and after the vblank worker has stopped adding swap work.
+    if (swap_thread.joinable()) {
+        swap_thread.request_stop();
+        swap_thread.join();
+    }
+}
+
+int VideoOutDriver::CaptureCheckpoint(int (*capture)(void*), void* context,
+                                      u32 admission_timeout_ms) {
+    if (!capture || !liverpool || !presenter || !admission_timeout_ms) return -1;
+    const auto deadline = PresentationCheckpoint::Clock::now() +
+                          std::chrono::milliseconds{admission_timeout_ms};
+    struct Capture {
+        VideoOutDriver& driver;
+        PresentationCheckpoint::Clock::time_point deadline;
+        int (*operation)(void*);
+        void* context;
+    } request{*this, deadline, capture, context};
+
+    return liverpool->CaptureCheckpointAtIdle([](void* data) {
+        const auto& request = *static_cast<Capture*>(data);
+        auto& driver = request.driver;
+        return driver.presentation_checkpoint.RunPausedUntil(request.deadline, [&] {
+            {
+                std::scoped_lock lock{driver.mutex};
+                if (!driver.requests.empty()) return -1;
+            }
+            {
+                std::unique_lock lock{driver.swap_mutex};
+                if (!driver.swap_cv.wait_until(lock, request.deadline, [&] {
+                    return !driver.swap_busy && driver.swap_queue.empty();
+                })) return -1;
+            }
+            if (request.deadline <= PresentationCheckpoint::Clock::now() ||
+                !presenter->DrainScheduledWritesForCheckpoint()) return -1;
+            return request.operation(request.context);
+        });
+    }, &request, deadline);
+}
 
 int VideoOutDriver::Open(const ServiceThreadParams* params) {
     if (main_port.is_open) {
@@ -797,6 +841,17 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     bool immediate_flips = frame_limit > EmulatorSettings.GetVblankFrequency();
 
     while (!token.stop_requested()) {
+        if (presentation_checkpoint.IsRequested()) {
+            bool queued_flips;
+            {
+                std::scoped_lock lk{mutex};
+                queued_flips = !requests.empty();
+            }
+            if (!queued_flips && presentation_checkpoint.ParkAtFrameBoundary(token)) {
+                next_flip = std::chrono::steady_clock::now();
+                continue;
+            }
+        }
         if (const u32 limit = current_limit(); limit != frame_limit) {
             frame_limit = limit;
             frame_period = limit ? std::chrono::nanoseconds(1000000000 / limit) : std::chrono::nanoseconds(0);
@@ -868,7 +923,8 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
             {
                 std::unique_lock lk{mutex};
                 if (!request_cv.wait_until(lk, tick_deadline,
-                                           [&] { return !requests.empty(); })) {
+                                           [&] { return token.stop_requested() || !requests.empty(); }) ||
+                    token.stop_requested()) {
                     break; // next vblank
                 }
             }

@@ -28,6 +28,19 @@ class DiagnosticAnalysisTest(unittest.TestCase):
         self.assertIsNone(result['gpu_heap_budget_bytes'])
         self.assertIsNone(ANALYSIS.parse_game(log + 'UB2_GAME_START started_ms=2\n')['vulkan_buffer_oom'])
 
+    def test_vulkan_reclaim_counts_retry_without_marking_a_crash(self):
+        log = ('UB2_GAME_START started_ms=1\n'
+               'THOR_VULKAN_STAGING_RECLAIM bytes=16777216\n'
+               'THOR_VULKAN_STAGING_RECLAIM bytes=33554432\n'
+               'UB2_GAME_EXIT code=0 started_ms=1 ended_ms=2\n')
+        report = ANALYSIS.parse_game(log)
+        self.assertEqual(report['failure_reason'], 'normal_exit')
+        self.assertEqual(report['vulkan_staging_reclaim_attempts'], 2)
+        self.assertEqual(report['vulkan_staging_reclaimed_bytes'], 50331648)
+        self.assertFalse(report['device_memory_allocation_error_observed'])
+        reset = ANALYSIS.parse_game(log + 'UB2_GAME_START started_ms=3\n')
+        self.assertIsNone(reset['vulkan_staging_reclaimed_bytes'])
+
     def test_candidate_counters_are_observed_and_reset_with_the_session(self):
         log = ('UB2_GAME_START started_ms=1\n'
                'THOR_COMMAND_COPY mode=stable_chunks chunk_bytes=2097152 limit_bytes_per_arena=33554432\n'

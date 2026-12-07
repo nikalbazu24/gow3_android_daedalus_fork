@@ -4,6 +4,7 @@
 #include "gow3_toggles.h"
 #include <algorithm>
 #include <bit>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -91,7 +92,8 @@ StagingBufferRef StagingBufferPool::RequestFromRing(Ring& ring, u64 size, u64 al
     if (!best) {
         best = &ring.blocks.emplace_back(Block{
             .buffer =
-                std::make_unique<VideoCore::StreamBuffer>(instance, scheduler, type, BLOCK_SIZE),
+                std::make_unique<VideoCore::StreamBuffer>(instance, scheduler, type, BLOCK_SIZE,
+                                                          AllocationRecovery()),
             .last_used_frame = frame,
         });
         ring.current = ring.blocks.size() - 1;
@@ -132,7 +134,8 @@ StagingBufferRef StagingBufferPool::RequestLarge(u64 size, MemoryType type, bool
     if (!best) {
         best = &cache.emplace_back(LargeBuffer{
             .buffer = std::make_unique<VideoCore::Buffer>(instance, 0, RoundAllocationSize(size),
-                                                          type, "StagingBufferPool:Dedicated"),
+                                                          type, "StagingBufferPool:Dedicated",
+                                                          VideoCore::AllFlags, AllocationRecovery()),
             .tick = 0,
             .last_used_frame = frame,
             .held = false,
@@ -176,6 +179,52 @@ void StagingBufferPool::TickFrame() {
         TrimLarge(cache);
     }
     PublishStats();
+}
+
+VideoCore::BufferAllocationRecovery StagingBufferPool::AllocationRecovery() {
+#ifdef __ANDROID__
+    return {this, [](void* context) {
+        return static_cast<StagingBufferPool*>(context)->ReclaimRetiredBuffers();
+    }};
+#else
+    return {};
+#endif
+}
+
+bool StagingBufferPool::ReclaimRetiredBuffers() {
+    // The caller is allocating a new block and holds no pointer into these
+    // vectors. The buffers themselves keep their addresses when entries move.
+    u64 reclaimed = 0;
+    for (auto& ring : rings) {
+        const auto removed = std::erase_if(ring.blocks, [&](const Block& block) {
+            if (!VideoCore::CanReclaimStagingBuffer(false, block.last_used_frame, frame,
+                                                    scheduler.IsFree(block.buffer->LastTick()))) {
+                return false;
+            }
+            reclaimed += block.buffer->SizeBytes();
+            return true;
+        });
+        if (removed != 0) {
+            ring.current = 0;
+        }
+    }
+    for (auto& cache : large_caches) {
+        std::erase_if(cache, [&](const LargeBuffer& entry) {
+            if (!VideoCore::CanReclaimStagingBuffer(entry.held, entry.last_used_frame, frame,
+                                                    scheduler.IsFree(entry.tick))) {
+                return false;
+            }
+            reclaimed += entry.buffer->SizeBytes();
+            return true;
+        });
+    }
+    if (reclaimed == 0) {
+        return false;
+    }
+    std::fprintf(stderr, "THOR_VULKAN_STAGING_RECLAIM bytes=%llu\n",
+                 static_cast<unsigned long long>(reclaimed));
+    std::fflush(stderr);
+    return true;
 }
 
 void StagingBufferPool::TrimRing(Ring& ring, u64 retained_blocks) {

@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <chrono>
+#include <memory>
 #include <pthread.h>
 #ifndef _WIN32
 #include <sys/resource.h>
 #endif
 #include <time.h>
 #include "gow3_copy.h"
+#include "gow3_submission_queue.h"
+#include "thor_gpu_checkpoint_request.h"
 #include "gow3_toggles.h"
 #include <cstdio>
 #include <boost/preprocessor/stringize.hpp>
@@ -118,6 +121,21 @@ Liverpool::~Liverpool() {
     process_thread.join();
 }
 
+int Liverpool::CaptureCheckpointAtIdle(int (*capture)(void*), void* context,
+                                       std::chrono::steady_clock::time_point deadline) {
+    if (!capture || deadline <= CheckpointRequest::Clock::now()) return -1;
+    const auto request = std::make_shared<CheckpointRequest>(deadline);
+    SendCommand([this, request, capture, context] {
+        request->Execute([&] {
+            // Guest work still in the queue might depend on a parked thread.
+            // Reject the attempt instead of waiting for that work here.
+            if (num_submits || num_commands || submit_done || !work_retired || !rasterizer) return -1;
+            return capture(context);
+        });
+    });
+    return request->Wait();
+}
+
 void Liverpool::ProcessCommands() {
     if (num_commands && rasterizer) {
         rasterizer->DrainDrawPipe(Vulkan::DrawPipe::ReasonCommands); // gow3: commands touch the caches
@@ -136,6 +154,9 @@ void Liverpool::ProcessCommands() {
 }
 
 void Liverpool::Process(std::stop_token stoken) {
+    // The producer can discover a new compute queue while this thread scans
+    // existing queues. Use atomic access without changing Liverpool's layout.
+    std::atomic_ref<u32> mapped_queue_count{num_mapped_queues};
     Common::SetCurrentThreadName("shadPS4:GpuCommandProcessor");
 #ifndef _WIN32
     if (clockid_t clock; pthread_getcpuclockid(pthread_self(), &clock) == 0) {
@@ -155,7 +176,7 @@ void Liverpool::Process(std::stop_token stoken) {
         if (!ub2_backoff || num_commands || !num_submits) { stalled_steps = 0; return; }
         // Eight complete round-robin passes without completing a packet. Do not
         // park a dependency while another guest graphics/compute queue can run.
-        if (++stalled_steps < 8ULL * num_mapped_queues) return;
+        if (++stalled_steps < 8ULL * mapped_queue_count.load(std::memory_order_relaxed)) return;
         stalled_steps = 0;
         const auto before = Gow3Ub2Cpu::Ns(CLOCK_MONOTONIC);
         const timespec pause{0, 5000};
@@ -194,7 +215,7 @@ void Liverpool::Process(std::stop_token stoken) {
             #endif
             ProcessCommands();
 
-            curr_qid = (curr_qid + 1) % num_mapped_queues;
+            curr_qid = (curr_qid + 1) % mapped_queue_count.load(std::memory_order_relaxed);
 
             auto& queue = mapped_queues[curr_qid];
 
@@ -230,19 +251,18 @@ void Liverpool::Process(std::stop_token stoken) {
                 std::scoped_lock lock{queue.m_access};
                 queue.submits.pop();
 
-                --num_submits;
                 std::scoped_lock lock2{submit_mutex};
+                --num_submits;
                 submit_cv.notify_all();
             }
         }
 
-        if (submit_done) {
+        if (submit_done.exchange(false)) {
             VideoCore::EndCapture();
             if (rasterizer) {
                 rasterizer->OnSubmit();
                 rasterizer->Flush();
             }
-            submit_done = false;
         }
 
         // gow3: the guest takes GPU idle (sceGnmSubmitDone) as its work being done and frees
@@ -1905,9 +1925,8 @@ void Liverpool::SubmitGfx(std::span<const u32> dcb, std::span<const u32> ccb) {
     // the GPU thread needs to pick up work.
     auto* draw_prep = rasterizer ? &rasterizer->GetDrawPreparation() : nullptr;
     auto prep_submission = draw_prep ? draw_prep->Build(dcb) : nullptr;
-    {
+    PublishSubmission(queue.m_access, submit_mutex, [&] {
         // Numbering, enqueueing and queueing under one lock keep the three orders identical.
-        std::scoped_lock lock{queue.m_access};
         u64 seq = NoSeq;
         if (draw_prep) {
             seq = gfx_submit_seq++;
@@ -1915,12 +1934,11 @@ void Liverpool::SubmitGfx(std::span<const u32> dcb, std::span<const u32> ccb) {
         }
         auto task = ProcessGraphics(dcb, ccb, seq);
         queue.submits.emplace(task.handle);
-    }
-
-    std::scoped_lock lk{submit_mutex};
-    ++num_submits;
-    work_retired = false;
-    submit_cv.notify_one();
+    }, [&] {
+        work_retired = false;
+        ++num_submits;
+        submit_cv.notify_one();
+    });
 }
 
 void Liverpool::SubmitAsc(u32 gnm_vqid, std::span<const u32> acb) {
@@ -1929,16 +1947,16 @@ void Liverpool::SubmitAsc(u32 gnm_vqid, std::span<const u32> acb) {
 
     const auto vqid = gnm_vqid - 1;
     const auto& task = ProcessCompute(acb, vqid);
-    {
-        std::scoped_lock lock{queue.m_access};
+    PublishSubmission(queue.m_access, submit_mutex, [&] {
         queue.submits.emplace(task.handle);
-    }
-
-    std::scoped_lock lk{submit_mutex};
-    num_mapped_queues = std::max(num_mapped_queues, gnm_vqid + 1);
-    ++num_submits;
-    work_retired = false;
-    submit_cv.notify_one();
+    }, [&] {
+        std::atomic_ref<u32> mapped_queue_count{num_mapped_queues};
+        const u32 count = mapped_queue_count.load(std::memory_order_relaxed);
+        mapped_queue_count.store(std::max(count, gnm_vqid + 1), std::memory_order_relaxed);
+        work_retired = false;
+        ++num_submits;
+        submit_cv.notify_one();
+    });
 }
 
 } // namespace AmdGpu

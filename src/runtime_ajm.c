@@ -68,6 +68,11 @@ typedef struct {
     uint64_t total_samples;
     Mp3Decoder *mp3;
     uint32_t mp3_header, mp3_bitrate;
+#ifdef THOR_EXPERIMENTAL_AJM_CHECKPOINT
+    unsigned char *history;
+    size_t history_size, history_capacity;
+    int history_failed;
+#endif
 } Instance;
 typedef struct { int used, registered[24]; Instance instances[MAX_INSTANCES+1]; } Context;
 typedef struct { int used, context, canceled; } Batch;
@@ -76,6 +81,12 @@ static pthread_mutex_t lock=PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static Context *contexts[MAX_CONTEXTS+1];
 static Batch batches[MAX_BATCHES];
 static size_t jobs_run, frames_decoded, batches_run;
+
+#ifdef THOR_EXPERIMENTAL_AJM_CHECKPOINT
+static void ajm_history_reset(Instance *in);
+static void ajm_history_fail(Instance *in);
+static void ajm_history_append(Instance *in, const unsigned char *bytes, uint32_t size);
+#endif
 
 /* GOW3_AUDIO_TRACE=1: instance configurations and jobs that return a non-zero result. */
 static int trace_left=-1;
@@ -145,16 +156,43 @@ static ABI void *job_inline(void *buffer, const void *data, uint64_t size, const
 }
 
 /* ---- ATRAC9 decoding ---- */
+static void *at9_open(const unsigned char config[4], Atrac9CodecInfo *info) {
+    if (config[0] != 0xfe || (config[1] & 1) || ((config[1] >> 1) & 7) >= 6) return NULL;
+    unsigned char padded[8] = {0};
+    memcpy(padded, config, 4);
+    void *handle = Atrac9GetHandle();
+    if (handle && (Atrac9InitDecoder(handle, padded) || Atrac9GetCodecInfo(handle, info))) {
+        Atrac9ReleaseHandle(handle);
+        handle = NULL;
+    }
+    return handle;
+}
 static void at9_reset(Instance *in) {
+#ifdef THOR_EXPERIMENTAL_AJM_CHECKPOINT
+    ajm_history_reset(in);
+#endif
     if (in->handle) Atrac9ReleaseHandle(in->handle);
-    in->handle=Atrac9GetHandle();
-    in->initialized = Atrac9InitDecoder(in->handle,in->config)==0;
-    if (in->initialized) Atrac9GetCodecInfo(in->handle,&in->info);
+    in->handle=at9_open(in->config, &in->info);
+    in->initialized = in->handle != NULL;
+#ifdef THOR_EXPERIMENTAL_AJM_CHECKPOINT
+    if (!in->initialized) ajm_history_fail(in);
+#endif
     in->frames=0; in->superframe_remain=(uint32_t)in->info.superframeSize;
     if (ajm_trace())
         printf("Audio trace: ATRAC9 init %s: %d ch, %d Hz, frame %d samples, %d frames/superframe, superframe %d bytes, format %d, flags %#x\n",
                in->initialized ? "ok" : "FAILED",in->info.channels,in->info.samplingRate,in->info.frameSamples,
                in->info.framesInSuperframe,in->info.superframeSize,in->format,in->codec_flags);
+}
+static int at9_decode(Instance *in, const unsigned char *data, uint64_t available,
+                     int16_t *pcm, int *used) {
+    int result = Atrac9Decode(in->handle, data, pcm, used);
+    if (!result && (*used <= 0 || (uint64_t)*used > available ||
+                    (uint32_t)*used > in->superframe_remain)) result = -1;
+#ifdef THOR_EXPERIMENTAL_AJM_CHECKPOINT
+    if (result) ajm_history_fail(in);
+    else ajm_history_append(in, data, (uint32_t)*used);
+#endif
+    return result;
 }
 static void gapless_reset(Instance *in) {
     in->gapless.total_samples=in->gapless_init.total_samples;
@@ -190,7 +228,7 @@ static uint32_t at9_frame(Instance *in, const unsigned char **input, uint64_t *i
     int channels=in->info.channels, frame=in->info.frameSamples, used=0;
     int16_t pcm[256*8];
     if (frame*channels>(int)(sizeof(pcm)/sizeof(*pcm))) return RESULT_CODEC_ERROR|RESULT_FATAL;
-    int e=Atrac9Decode(in->handle,*input,pcm,&used);
+    int e=at9_decode(in,*input,*input_size,pcm,&used);
     if (e) { *internal=e; return RESULT_CODEC_ERROR|RESULT_FATAL; }
     *input+=used; *input_size-=(uint64_t)used; in->superframe_remain-=(uint32_t)used;
     ++frames_decoded;
@@ -210,7 +248,7 @@ static uint32_t at9_frame(Instance *in, const unsigned char **input, uint64_t *i
         int16_t v=pcm[(skip+s)*(uint32_t)channels+(uint32_t)c];
         size_t index=non_interleaved ? (size_t)c*samples+s : (size_t)s*(size_t)channels+(size_t)c;
         if (in->format==FORMAT_S16) memcpy(converted+index*2,&v,2);
-        else if (in->format==FORMAT_S32) { int32_t w=(int32_t)v<<16; memcpy(converted+index*4,&w,4); }
+        else if (in->format==FORMAT_S32) { int32_t w=(int32_t)v*65536; memcpy(converted+index*4,&w,4); }
         else { float f=(float)v/32768.0f; memcpy(converted+index*4,&f,4); }
     }
     output_write(out,converted,(uint64_t)samples*(uint64_t)channels*(uint64_t)pcm_size(in->format));
@@ -224,7 +262,7 @@ static uint32_t at9_frame(Instance *in, const unsigned char **input, uint64_t *i
     } else if (gapless_end(in)) {
         /* Drain the rest of the superframe so the next stream starts aligned. */
         while (in->frames%(uint32_t)in->info.framesInSuperframe && *input_size) {
-            if (Atrac9Decode(in->handle,*input,pcm,&used)) break;
+            if (at9_decode(in,*input,*input_size,pcm,&used)) break;
             *input+=used; *input_size-=(uint64_t)used; in->superframe_remain-=(uint32_t)used; ++in->frames;
         }
         uint64_t skip_bytes=in->superframe_remain<*input_size ? in->superframe_remain : *input_size;
@@ -256,6 +294,23 @@ enum { CODEC_MP3=0, CODEC_AT9=1 };
 static void instance_release(Instance *in) {
     if (in->handle) Atrac9ReleaseHandle(in->handle);
     runtime_mp3_close(in->mp3);
+#ifdef THOR_EXPERIMENTAL_AJM_CHECKPOINT
+    ajm_history_reset(in);
+#endif
+}
+
+static void mp3_reset(Instance *in) {
+#ifdef THOR_EXPERIMENTAL_AJM_CHECKPOINT
+    ajm_history_reset(in);
+    Mp3Decoder *fresh = runtime_mp3_open();
+    if (fresh) {
+        runtime_mp3_close(in->mp3);
+        in->mp3 = fresh;
+        return;
+    }
+    ajm_history_fail(in);
+#endif
+    runtime_mp3_reset(in->mp3);
 }
 /* The frame at the input: its header sets the frame layout (and the gapless metadata of a tag
  * frame) before the room and input checks. */
@@ -282,6 +337,10 @@ static uint32_t mp3_frame(Instance *in, const unsigned char **input, uint64_t *i
     int channels=in->info.channels;
     uint32_t size=in->superframe_remain;
     int frame=runtime_mp3_decode(in->mp3,*input,(int)size,pcm,1152,&channels);
+#ifdef THOR_EXPERIMENTAL_AJM_CHECKPOINT
+    if (frame < 0 || channels != in->info.channels) ajm_history_fail(in);
+    else ajm_history_append(in, *input, size);
+#endif
     *input+=size; *input_size-=size; in->superframe_remain=0;
     if (frame<0 || channels!=in->info.channels) { *internal=-1; return RESULT_CODEC_ERROR|RESULT_FATAL; }
     ++frames_decoded;
@@ -350,7 +409,7 @@ static void run_job(Context *ctx, uint32_t id, Job *job) {
     const unsigned char *control_end=control ? control+job->input_control.size : NULL;
     if (CONTROL_RESET(f)) {
         in->total_samples=0; gapless_reset(in);
-        if (in->codec==CODEC_MP3) runtime_mp3_reset(in->mp3);
+        if (in->codec==CODEC_MP3) mp3_reset(in);
         else if (in->initialized) at9_reset(in);
     }
     if (control && SIDEBAND_FORMAT(f) && control+24<=control_end) control+=24; /* output format fixed per instance */
@@ -574,3 +633,7 @@ uintptr_t runtime_ajm_resolve(const char *name) { return RUNTIME_LOOKUP(exports,
 void runtime_ajm_report(void) {
     printf("Runtime: Ajm batches=%zu, jobs=%zu, ATRAC9 frames decoded=%zu\n",batches_run,jobs_run,frames_decoded);
 }
+
+#ifdef THOR_EXPERIMENTAL_AJM_CHECKPOINT
+#include "thor_ajm_checkpoint.inc"
+#endif

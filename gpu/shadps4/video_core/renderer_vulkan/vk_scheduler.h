@@ -699,6 +699,10 @@ public:
     /// Sends the current execution context to the GPU and waits for it to complete.
     void Finish(std::source_location caller = std::source_location::current());
 
+    /// Finish recorded work and wait for previously queued host writes.
+    /// The caller holds exclusive access to this scheduler's producers.
+    bool FinishGuestWritesForCheckpoint();
+
     /// gow3: waits for the work submitted so far but leaves the command buffer being
     /// recorded open, so a CommandBuffer() the caller holds stays valid (Finish() submits it:
     /// recording into a submitted buffer crashes AMD's driver).

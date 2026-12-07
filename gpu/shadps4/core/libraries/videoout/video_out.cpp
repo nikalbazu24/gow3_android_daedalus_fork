@@ -19,6 +19,10 @@ namespace Libraries::VideoOut {
 
 static std::unique_ptr<VideoOutDriver> driver;
 
+int CaptureCheckpoint(int (*capture)(void*), void* context, u32 timeout_ms) {
+    return driver ? driver->CaptureCheckpoint(capture, context, timeout_ms) : -1;
+}
+
 void PS4_SYSV_ABI sceVideoOutSetBufferAttribute(BufferAttribute* attribute, PixelFormat pixelFormat,
                                                 u32 tilingMode, u32 aspectRatio, u32 width,
                                                 u32 height, u32 pitchInPixel) {

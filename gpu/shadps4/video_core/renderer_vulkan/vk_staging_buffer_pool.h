@@ -75,6 +75,8 @@ private:
 
     void TrimRing(Ring& ring, u64 retained_blocks);
     void TrimLarge(std::vector<LargeBuffer>& cache);
+    VideoCore::BufferAllocationRecovery AllocationRecovery();
+    bool ReclaimRetiredBuffers();
 
     void PublishStats() const;
 

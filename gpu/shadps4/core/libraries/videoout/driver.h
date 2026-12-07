@@ -9,6 +9,7 @@
 #include "common/debug.h"
 #include "common/polyfill_thread.h"
 #include "core/libraries/videoout/video_out.h"
+#include "thor_presentation_checkpoint.h"
 
 #include <condition_variable>
 #include <mutex>
@@ -95,6 +96,8 @@ public:
 
     bool SubmitFlip(VideoOutPort* port, s32 index, s64 flip_arg, bool is_eop = false);
 
+    int CaptureCheckpoint(int (*capture)(void*), void* context, u32 admission_timeout_ms);
+
 private:
     struct Request {
         Vulkan::Frame* frame;
@@ -125,13 +128,14 @@ private:
     std::deque<std::function<void()>> swap_queue;
     bool swap_busy = false;
     bool separate_swap = true;
-    std::jthread swap_thread; ///< before present_thread: destroyed after it
 
     std::mutex mutex;
     std::condition_variable request_cv; ///< gow3: a flip was queued (immediate flips)
     VideoOutPort main_port{};
-    std::jthread present_thread;
     std::queue<Request> requests;
+    PresentationCheckpoint presentation_checkpoint;
+    std::jthread swap_thread; ///< before present_thread: destroyed after it
+    std::jthread present_thread;
 };
 
 } // namespace Libraries::VideoOut

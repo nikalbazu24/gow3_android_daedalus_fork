@@ -15,6 +15,7 @@
 
 #include "common/assert.h"
 #include "common/types.h"
+#include "video_core/buffer_cache/buffer_allocation_recovery.h"
 #include "video_core/renderer_vulkan/vk_common.h"
 
 namespace Vulkan {
@@ -73,6 +74,8 @@ struct UniqueBuffer {
 
     void Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
                 VmaAllocationInfo* out_alloc_info);
+    void Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
+                VmaAllocationInfo* out_alloc_info, BufferAllocationRecovery recovery);
 
     void Destroy();
 
@@ -87,6 +90,9 @@ struct Buffer {
     explicit Buffer(const Vulkan::Instance& instance, VAddr cpu_addr_, u64 size_bytes_,
                     MemoryType mem_type, std::string_view debug_name = "",
                     vk::BufferUsageFlags usage = AllFlags);
+    Buffer(const Vulkan::Instance& instance, VAddr cpu_addr_, u64 size_bytes_, MemoryType mem_type,
+           std::string_view debug_name, vk::BufferUsageFlags usage,
+           BufferAllocationRecovery recovery);
 
     Buffer& operator=(const Buffer&) = delete;
     Buffer(const Buffer&) = delete;
@@ -136,6 +142,8 @@ struct Buffer {
 struct StreamBuffer : public Buffer {
     explicit StreamBuffer(const Vulkan::Instance& instance, Vulkan::Scheduler& scheduler,
                           MemoryType mem_type, u64 size_bytes);
+    StreamBuffer(const Vulkan::Instance& instance, Vulkan::Scheduler& scheduler,
+                 MemoryType mem_type, u64 size_bytes, BufferAllocationRecovery recovery);
 
     /// Reserves a region of memory from the stream buffer. Must be followed by Commit().
     std::pair<u8*, u64> Map(u64 size, u64 alignment = 0, bool allow_wait = true);

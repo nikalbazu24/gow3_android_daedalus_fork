@@ -159,6 +159,7 @@ public:
 
     u64 Flush();
     void Finish();
+    bool DrainScheduledWritesForCheckpoint();
     void OnSubmit();
 
     PipelineCache& GetPipelineCache() {

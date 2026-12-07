@@ -1,14 +1,24 @@
 package com.gow3.android.data
 
 import java.io.*
+import java.nio.channels.Channels
+import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.Properties
 import java.util.UUID
 
 /** Storage of complete native states. Never reads/writes the game's savedata. */
-internal class ThorQuickStateStore(private val root: File) {
+internal class ThorQuickStateStore(
+    private val root: File,
+    private val syncDirectory: (Path) -> Unit = { path ->
+        FileChannel.open(path, StandardOpenOption.READ).use { it.force(true) }
+    },
+) {
     enum class Slot(val id: String) { QUICK("quick"), MANUAL_1("manual-1"), MANUAL_2("manual-2"), MANUAL_3("manual-3") }
     data class Identity(val title: String, val game: String, val runtime: String,
                         val aot: String, val driver: String, val stateAbi: Int = 1) {
@@ -23,11 +33,13 @@ internal class ThorQuickStateStore(private val root: File) {
                       val sessionMs: Long, val bytes: Long, val sha256: String)
     data class Scan(val records: List<Record>, val rejected: Int)
 
-    private fun digest(file: File): String {
+    private fun digest(input: InputStream): String {
         val hash = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(65536)
-            while (true) { val n = input.read(buffer); if (n < 0) break; hash.update(buffer, 0, n) }
+        val buffer = ByteArray(65536)
+        while (true) {
+            val size = input.read(buffer)
+            if (size < 0) break
+            hash.update(buffer, 0, size)
         }
         return hash.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
     }
@@ -66,6 +78,14 @@ internal class ThorQuickStateStore(private val root: File) {
         require(!target.exists())
         val parent = target.parentFile!!
         if (!parent.isDirectory && !parent.mkdirs()) throw IOException("Cannot create state directory")
+        // Persist the ancestry of this slot before any generation can refer to it.
+        val rootParent = root.toPath().toAbsolutePath().normalize().parent
+        var ancestor = parent.toPath().toAbsolutePath().normalize()
+        while (true) {
+            syncDirectory(ancestor)
+            if (ancestor == rootParent || ancestor.parent == null) break
+            ancestor = ancestor.parent
+        }
         val pending = Files.createTempDirectory(parent.toPath(), ".pending-").toFile()
         try {
             val payload = File(pending, "state.bin")
@@ -83,13 +103,17 @@ internal class ThorQuickStateStore(private val root: File) {
                 require(bytes > 0) { "Empty native state" }
                 file.fd.sync()
             }
-            val record = initial.copy(bytes = bytes, sha256 = digest(payload))
+            val record = initial.copy(bytes = bytes, sha256 = payload.inputStream().use(::digest))
             FileOutputStream(File(pending, "manifest.properties")).use { file ->
                 Properties().apply { fields(record).forEach { (k, v) -> setProperty(k, v) } }.store(file, "THOR native state v1")
                 file.fd.sync()
             }
-            // Same filesystem, no partial generation visible to the catalog.
+            // Persist the file names inside the generation before publishing it.
+            syncDirectory(pending.toPath())
             Files.move(pending.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            // A failed sync leaves the outcome of the rename uncertain after a
+            // power loss. Never report success or overwrite an older generation.
+            syncDirectory(parent.toPath())
             return record
         } finally {
             // Only this operation's unpublished temporary directory, never a generation.
@@ -140,15 +164,24 @@ internal class ThorQuickStateStore(private val root: File) {
         return Scan(records.sortedByDescending { it.createdMs }, rejected)
     }
 
-    /** Re-read metadata and hash the bytes before any future native restore. */
-    @Synchronized fun verify(record: Record, expected: Identity): File {
+    /** Verify the open file and rewind it for the backend. The caller closes it. */
+    @Synchronized fun openVerified(record: Record, expected: Identity): InputStream {
         expected.validate()
         val dir = directory(record)
         val actual = read(dir)
         require(actual == record && actual.identity == expected) { "Incompatible state" }
         val payload = File(dir, "state.bin")
-        require(digest(payload) == record.sha256) { "State checksum mismatch" }
-        return payload
+        val channel = Files.newByteChannel(payload.toPath(), StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)
+        try {
+            require(channel.size() == record.bytes) { "State size mismatch" }
+            val input = Channels.newInputStream(channel)
+            require(digest(input) == record.sha256) { "State checksum mismatch" }
+            channel.position(0)
+            return input
+        } catch (failure: Throwable) {
+            runCatching { channel.close() }.onFailure(failure::addSuppressed)
+            throw failure
+        }
     }
 }
 
@@ -173,6 +206,6 @@ internal class ThorQuickStateService(private val store: ThorQuickStateStore, pri
     }
     fun restore(record: ThorQuickStateStore.Record) {
         val identity = backend.identity() ?: error("Native state restore unavailable")
-        store.verify(record, identity).inputStream().use(backend::restore)
+        store.openVerified(record, identity).use(backend::restore)
     }
 }

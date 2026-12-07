@@ -118,9 +118,18 @@ void runtime_mp3_reset(Mp3Decoder *d) { if (d) avcodec_flush_buffers(d->codec); 
 /* One whole frame in, interleaved float out (max samples*channels floats). Returns samples per
  * channel (0 while the decoder buffers), or -1 for a codec error. */
 int runtime_mp3_decode(Mp3Decoder *d, const unsigned char *data, int size, float *pcm, int max_samples, int *channels) {
+#ifdef THOR_EXPERIMENTAL_AJM_CHECKPOINT
+    /* Supply FFmpeg's required input padding for the final frame as well. */
+    if (av_new_packet(d->packet, size) < 0) return -1;
+    memcpy(d->packet->data, data, (size_t)size);
+    int submitted = avcodec_send_packet(d->codec, d->packet);
+    av_packet_unref(d->packet);
+    if (submitted < 0) return -1;
+#else
     d->packet->data=(uint8_t *)data;
     d->packet->size=size;
     if (avcodec_send_packet(d->codec,d->packet)<0) return -1;
+#endif
     int written=0;
     for (;;) {
         int r=avcodec_receive_frame(d->codec,d->frame);

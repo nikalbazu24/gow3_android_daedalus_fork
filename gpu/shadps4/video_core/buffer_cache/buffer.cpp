@@ -159,6 +159,11 @@ void UniqueBuffer::Destroy() {
 
 void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
                           VmaAllocationInfo* out_alloc_info) {
+    Create(buffer_ci, mem_type, out_alloc_info, {});
+}
+
+void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
+                          VmaAllocationInfo* out_alloc_info, BufferAllocationRecovery recovery) {
     const bool with_bda = bool(buffer_ci.usage & vk::BufferUsageFlagBits::eShaderDeviceAddress);
     if (mem_type != MemoryType::Sparse) {
         const VmaAllocationCreateFlags bda_flag =
@@ -175,8 +180,12 @@ void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
 
         const VkBufferCreateInfo buffer_ci_unsafe = static_cast<VkBufferCreateInfo>(buffer_ci);
         VkBuffer unsafe_buffer{};
-        const VkResult result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &alloc_ci,
-                                                &unsafe_buffer, &allocation, out_alloc_info);
+        const VkResult result = AllocateBufferWithRecovery(
+            [&] {
+                return vmaCreateBuffer(allocator, &buffer_ci_unsafe, &alloc_ci,
+                                       &unsafe_buffer, &allocation, out_alloc_info);
+            },
+            VK_ERROR_OUT_OF_DEVICE_MEMORY, recovery);
         if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
             LogBufferOutOfDeviceMemory(allocator, buffer_ci_unsafe.size, mem_type);
         }
@@ -201,6 +210,11 @@ void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
 
 Buffer::Buffer(const Vulkan::Instance& instance, VAddr cpu_addr_, u64 size_bytes_,
                MemoryType mem_type_, std::string_view debug_name, vk::BufferUsageFlags usage)
+    : Buffer{instance, cpu_addr_, size_bytes_, mem_type_, debug_name, usage, {}} {}
+
+Buffer::Buffer(const Vulkan::Instance& instance, VAddr cpu_addr_, u64 size_bytes_,
+               MemoryType mem_type_, std::string_view debug_name, vk::BufferUsageFlags usage,
+               BufferAllocationRecovery recovery)
     : cpu_addr{cpu_addr_}, size_bytes{size_bytes_}, mem_type{mem_type_},
       buffer{instance.GetDevice(), instance.GetAllocator()} {
 
@@ -210,7 +224,11 @@ Buffer::Buffer(const Vulkan::Instance& instance, VAddr cpu_addr_, u64 size_bytes
         .sharingMode = vk::SharingMode::eExclusive,
     };
     VmaAllocationInfo alloc_info{};
-    buffer.Create(buffer_ci, mem_type, &alloc_info);
+    if (recovery.reclaim) {
+        buffer.Create(buffer_ci, mem_type, &alloc_info, recovery);
+    } else {
+        buffer.Create(buffer_ci, mem_type, &alloc_info);
+    }
 
     const auto device = instance.GetDevice();
     if (!debug_name.empty()) {
@@ -249,7 +267,11 @@ constexpr u64 WATCHES_RESERVE_CHUNK = 0x100;
 
 StreamBuffer::StreamBuffer(const Vulkan::Instance& instance, Vulkan::Scheduler& scheduler_,
                            MemoryType mem_type, u64 size_bytes)
-    : Buffer{instance, 0, size_bytes, mem_type}, scheduler{scheduler_},
+    : StreamBuffer{instance, scheduler_, mem_type, size_bytes, {}} {}
+
+StreamBuffer::StreamBuffer(const Vulkan::Instance& instance, Vulkan::Scheduler& scheduler_,
+                           MemoryType mem_type, u64 size_bytes, BufferAllocationRecovery recovery)
+    : Buffer{instance, 0, size_bytes, mem_type, "", AllFlags, recovery}, scheduler{scheduler_},
       non_coherent_atom_size{instance.NonCoherentAtomSize()} {
     ReserveWatches(current_watches, WATCHES_INITIAL_RESERVE);
     ReserveWatches(previous_watches, WATCHES_INITIAL_RESERVE);

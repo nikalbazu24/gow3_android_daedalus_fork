@@ -326,7 +326,7 @@ static int split_at(uintptr_t a) {
     if (i==vma_count || vmas[i].start>=a) return 0;
     Vma right=vmas[i];
     right.start=a;
-    if (right.kind==KIND_DIRECT) right.phys+=a-vmas[i].start;
+    if (right.kind!=KIND_RESERVED) right.phys+=a-vmas[i].start;
     vmas[i].end=a;
     return vma_insert(i+1,right);
 }
@@ -691,6 +691,51 @@ void *runtime_low_map(size_t size, int prot) {
     return p==MAP_FAILED ? NULL : p;
 #endif
 }
+
+#if defined(THOR_EXPERIMENTAL_THREAD_CHECKPOINT) && !defined(_WIN32)
+#include "thor_low_checkpoint.h"
+
+int thor_low_checkpoint_restore(const ThorLowCheckpointRange *ranges, size_t count,
+                                int (*load)(void *), void *context) {
+    if (!ranges || !count || !load || exclusive_depth) return -1;
+    for (size_t i = 0; i < count; ++i) {
+        ThorLowCheckpointRange range = ranges[i];
+        if (!range.length || range.start < LOW_MIN || range.start >= USER_MIN ||
+            range.start % PAGE || range.length > USER_MIN - range.start) return -1;
+    }
+
+    size_t installed = 0;
+    int result = -1;
+    write_lock();
+    uintptr_t next = low_next;
+    for (; installed < count; ++installed) {
+        ThorLowCheckpointRange range = ranges[installed];
+        size_t length = (size_t)align_up(range.length, PAGE);
+        void *expected = (void *)range.start;
+        void *mapped = mmap(expected, length, PROT_READ | PROT_WRITE,
+                            MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+        if (mapped != expected) {
+            if (mapped != MAP_FAILED) munmap(mapped, length);
+            goto done;
+        }
+        uintptr_t end = range.start + length + PAGE;
+        if (end > next) next = end;
+    }
+    if (load(context) == 0) {
+        low_next = next;
+        result = 0;
+    }
+done:
+    if (result) {
+        while (installed) {
+            ThorLowCheckpointRange range = ranges[--installed];
+            munmap((void *)range.start, (size_t)align_up(range.length, PAGE));
+        }
+    }
+    write_unlock();
+    return result;
+}
+#endif
 /* ---- GPU library interface (gpu/shim/gow3gpu.cpp) ---- */
 /* Optimizations switched off at run time (diagnostics): the number in the file named by
  * GOW3_TOGGLE_FILE, re-read every 250 ms. Bits: 1 region cache, 2 fetch shader cache,
@@ -880,4 +925,8 @@ void runtime_memory_report(void) {
     printf("Runtime: flexible maps=%zu, in use=%" PRIu64 ", protects=%zu, queries=%zu, regions=%zu\n",
            flexible_maps, flexible_bytes, protects, queries, vma_count);
 }
+
+#if defined(THOR_EXPERIMENTAL_MEMORY_CHECKPOINT) && !defined(_WIN32)
+#include "thor_memory_checkpoint.inc"
+#endif
 

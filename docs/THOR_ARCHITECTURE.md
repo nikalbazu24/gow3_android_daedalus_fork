@@ -31,9 +31,12 @@ clave o difiere el certificado, se detiene la entrega sin generar otra identidad
 identidades SHA-256 de juego/runtime/AOT/driver, ABI de estado y hash/tamaño del payload.
 Publica una generación UUID mediante movimiento atómico en el mismo filesystem tras
 sincronizar los archivos; conserva generaciones anteriores. No garantiza todavía
-durabilidad frente a pérdida eléctrica del directorio: requisito pendiente para
-integración real. El catálogo solo lee metadatos y tamaños; antes de restaurar se
-relee metadata y verifica el hash completo. Ningún archivo es un estado real generado
+durabilidad en un dispositivo sin validar su sistema de archivos. Sincroniza
+la jerarquía, el directorio temporal y el directorio de destino. Si falla la
+sincronización posterior al renombrado, la publicación queda sin confirmar.
+El catálogo solo lee metadatos y tamaños. Al restaurar se releen los metadatos
+y se verifica el hash completo desde el descriptor que recibe el backend.
+Ningún archivo es un estado real generado
 por el motor actual. Falta contrato nativo, coherencia con savedata, vistas previas,
 gestión explícita del historial y restauración; no habilitar botones hasta resolverlo.
 
@@ -73,9 +76,110 @@ La auditoría adicional confirma que libgow3cpu.so oficial exporta guest_cpu_fib
 y operaciones de fibra, pero no un contrato de estado completo. Guardar contexto de
 una fibra no serializa GPU, hilos, memoria, archivos ni audio. El árbol cpu/ de esta
 rama contiene el backend FEX; el AOT usado por la APK se incorpora como binario
-fijado mediante stage_ub2_aot.py. Para QS-1 se debe recuperar/verificar la fuente
-correspondiente del backend AOT y ampliar un protocolo cooperativo, sin sustituirlo
-por FEX ni asumir que guest_cpu_signal_regs permite reanudar una sesión nueva.
+fijado mediante stage_ub2_aot.py. Para QS-1 hay una fuente candidata reproducida:
+`android/aot/port_runtime.py` del donante en `08db850861406548e519539fb37f3a112b141de2`
+adapta el CPU de ducvd89/Bloodborne-Android en `b6d4cfb6972c84d4029f54765406ec143df3c30e`.
+La compilación con NDK r29 conserva las 47 exportaciones de la biblioteca fijada
+y sus dependencias dinámicas. El código de máquina difiere, así que no sustituir
+el CPU instalado sin comprobar la variante exacta y su comportamiento en el Odin.
+Falta el protocolo cooperativo completo. guest_cpu_signal_regs no basta para
+reanudar una sesión nueva.
+
+### Prototipo nativo de memoria y pausa cooperativa
+
+La prueba `test_thor_memory_checkpoint` usa el administrador de memoria real.
+Una barrera detiene a los participantes en puntos cooperativos y cancela la
+captura si alguno sigue activo al vencer el plazo. Se reanudan los participantes
+tras cualquier resultado de escritura. El segundo proceso restaura las
+asignaciones directas y flexibles, las reservas y sus permisos en las mismas
+direcciones. Dos vistas directas que compartían respaldo siguen compartiéndolo.
+Se rechazan archivos truncados, presupuestos insuficientes y vistas que
+colisionan con el proceso receptor.
+
+El formato experimental THORMEM1 se limita a la memoria de datos administrada
+por `runtime_memory.c`. El guardado la lee desde su respaldo y la restauración
+prepara un respaldo nuevo, publica la tabla al final y deshace sus propios
+mapeos si encuentra una colisión. El prototipo queda fuera de la APK. El runtime
+del juego aún debe estacionar sus propios hilos y drenar Vulkan antes de
+capturar, reconstruir las asignaciones auxiliares de `runtime_low_map` y
+recrear las continuaciones de CPU, objetos de sincronización, GPU, archivos y
+audio antes de reanudar. El catálogo conserva `ThorUnavailableStateBackend`.
+
+### Reanudación AOT experimental
+
+`stage_thor_aot_checkpoint.py` valida las huellas de la fuente AOT candidata
+generada por el donante anterior y prepara una copia de laboratorio. La captura
+se hace después de retornar de un import designado y exige un punto de entrada
+de unidad limpio, la pila raíz y la misma distribución de imagen, pila, TLS y
+stubs. `THORCPU1` conserva registros x86, SIMD, x87 y segmentación. En el nuevo
+proceso se reconstruyen los punteros internos a la GDT y se restablece el
+redondeo de la CPU durante la reanudación. El llamador provee las asignaciones
+en las mismas direcciones y publica los flujos de CPU y RAM juntos.
+
+`test_thor_aot_checkpoint` compila el motor candidato, el trampolín ARM64 y
+el gestor de memoria real con NDK r29. El cargador recibe una tabla de unidades
+sintéticas y un segundo proceso continúa sin ejecutar de nuevo el import. Para
+ejecutarla, definir `THOR_AOT_CHECKPOINT_SOURCE` con el árbol generado,
+`THOR_AOT_CHECKPOINT_NDK` con la ruta del NDK, y `THOR_AOT_CHECKPOINT_RUNNER`
+con QEMU si el host no es ARM64. Ejecutar
+`PYTHONPATH=tests python -m unittest test_thor_aot_checkpoint -v`.
+
+La variante `THORCPUG` agrupa las continuaciones de una cohorte fija de
+invocaciones raíz. El coordinador escribe los registros en el orden de sus
+pilas declaradas y guarda la RAM mientras cada hilo sigue aparcado. Si falta
+uno, se retira o vence la espera, la captura cancela la escritura. Durante la
+carga se validan todos los registros y se crean los hilos detrás de una
+barrera antes de permitir que alguno ejecute. Las pruebas de Android ARM64
+cubren dos hilos en procesos separados, un fallo de escritura con reintento,
+un segundo registro corrupto y un fallo al crear el segundo hilo. La barrera
+se compila desde `thor_checkpoint_barrier.c` del árbol preparado.
+
+### Memoria y handles de hilos del runtime
+
+`THORTHR1` restaura en sus direcciones originales las pilas de invitado,
+los bloques TCB/TLS y los handles que entrega `runtime_low_map`. El registro
+persiste las propiedades lógicas del hilo. El proceso nuevo crea su propio
+`pthread_t`, pila nativa y destino de `pthread_exit`, y reconstruye el puntero
+del TCB a la tabla estática de TLS del proceso. Si una dirección está ocupada o
+falla la lectura, se deshacen los mapeos de ese conjunto.
+
+`test_thor_thread_checkpoint` usa los objetos reales de `runtime_thread.c`
+en Android ARM64. Tras reiniciar, dos hilos recuperan referencias desde el
+TLS hacia la RAM administrada, consultan su handle y devuelven su resultado
+por `pthread_join`. Uno termina por `pthread_exit`. La prueba configura el
+NDK y el ejecutor igual que la prueba AOT y usa una continuación sintética.
+
+La captura de hilos cubre una cohorte viva de hilos de invitado que admiten
+`join` y usan TLS estático. Queda integrar la captura de registros AOT con
+esta ruta del runtime, incluido el hilo principal. También quedan pendientes
+las fibras, TLS dinámico, esperas del runtime, Vulkan, archivos, audio y el
+enlace con Android. La APK mantiene su CPU fijado y el guardado rápido
+desactivado.
+
+### Punto de captura del renderer
+
+`gow3gpu_capture_at_checkpoint` admite una operación en el procesador de
+comandos cuando sus envíos ya se retiraron. El controlador de sesión debe
+detener previamente los hilos de invitado y otros productores externos, y
+mantener el renderer vivo hasta que la llamada termine. La solicitud espera
+que VideoOut termine los cuadros ya en cola y detenga los eventos de vblank
+al llegar al límite de un cuadro. Luego espera que la cola de presentación
+quede vacía. Los schedulers de dibujo, flip y presentación retiran su trabajo
+programado y las tareas de CPU que publican resultados en la memoria del
+juego. Las lecturas de texturas ya grabadas deben terminar antes de la captura.
+
+El plazo limita la admisión. Una solicitud pendiente que vence devuelve el
+control sin usar el contexto de captura. Si el renderer admite la captura,
+conserva la pausa hasta que la operación devuelve su resultado. La prueba de
+escritorio y ARM64 verifica el orden de la pausa, la reanudación tras un
+fallo y el rechazo de solicitudes vencidas. La reconstrucción completa de
+recursos y el vínculo con la sesión Android siguen pendientes.
+
+El diagnóstico Vulkan guarda imágenes RGBA8 de prueba y recupera en un
+proceso nuevo las escrituras de la GPU en RAM administrada. Se conservan
+los rangos superpuestos y las vistas del mismo respaldo físico. Los
+decodificadores AJM de prueba reconstruyen MP3 y ATRAC9 y comparan las
+muestras restauradas con una ejecución continua en ARM64 emulado.
 
 Una copia del último checkpoint es otra función y debe identificarse como tal; su
 consistencia requiere un guardado completado y ausencia garantizada de escritores,

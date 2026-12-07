@@ -88,19 +88,29 @@ void TextureCache::WatchReadback(VAddr address, u64 size) {
     }
 }
 
-void TextureCache::RetireReadbacks() {
+bool TextureCache::RetireReadbacks() {
+    bool written = true;
     pending_readbacks.Retire([this](u64 tick) { return scheduler.IsFree(tick); },
-        [this](auto& entry) {
+        [this, &written](auto& entry) {
             if (entry.valid) {
                 entry.payload.Invalidate();
-                Core::Memory::Instance()->TryWriteBacking(std::bit_cast<u8*>(entry.address),
-                    entry.payload.mapped, entry.size);
+                if (!Core::Memory::Instance()->TryWriteBacking(std::bit_cast<u8*>(entry.address),
+                    entry.payload.mapped, entry.size)) written = false;
                 if (entry.watched) WatchReadback<false>(entry.address, entry.size);
                 ++readbacks_completed;
             }
             runtime.GetStagingPool().FreeDeferred(entry.payload);
         });
     has_pending_readbacks.store(pending_readbacks.Bytes() != 0, std::memory_order_release);
+    return written;
+}
+
+bool TextureCache::DrainReadbacksForCheckpoint() {
+    std::scoped_lock readback_lock{readback_mutex};
+    std::scoped_lock download_lock{download_images_mutex};
+    // Leave unrecorded frame work for the normal submit path.
+    if (!download_images.empty()) return false;
+    return RetireReadbacks() && pending_readbacks.Bytes() == 0;
 }
 
 bool TextureCache::ResolveReadbacks(VAddr address, u64 size, bool assume_locks,
@@ -113,6 +123,7 @@ bool TextureCache::ResolveReadbacks(VAddr address, u64 size, bool assume_locks,
          source == ReadbackSource::ImageFree);
     {
         std::scoped_lock lock{readback_mutex};
+#ifndef __ANDROID__
         // Stale mode, byte rule: God of War III writes every frame to the page that holds a
         // 1x1 exposure copy, but not to its bytes. That write need not wait for the GPU: the
         // copy only stops protecting its page and is still published when the GPU is done.
@@ -120,6 +131,9 @@ bool TextureCache::ResolveReadbacks(VAddr address, u64 size, bool assume_locks,
             readbacks_released += pending_readbacks.ReleaseOutside(address, size, 64_KB,
                 [this](auto& entry) { WatchReadback<false>(entry.address, entry.size); });
         }
+#endif
+        // Android keeps write protection until retirement. The write-fault
+        // address alone cannot establish all bytes a guest write may modify.
         if (!pending_readbacks.RequiredTick(address, size, exact)) return false;
     }
     const auto resolve = [this, address, size, source, exact] {

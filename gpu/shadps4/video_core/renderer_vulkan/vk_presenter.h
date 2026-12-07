@@ -61,6 +61,9 @@ public:
     Presenter(Frontend::WindowSDL& window, AmdGpu::Liverpool* liverpool);
     ~Presenter();
 
+    /// Both presentation workers must be parked and the command thread owned.
+    bool DrainScheduledWritesForCheckpoint();
+
     HostPasses::PostProcessingPass::Settings& GetPPSettingsRef() {
         return pp_settings;
     }

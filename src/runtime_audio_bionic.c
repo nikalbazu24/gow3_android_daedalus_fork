@@ -11,7 +11,7 @@
  * Android (GOW3_NO_SDL, runtime.h): no SDL. Each port queues its samples in a ring; a mixer thread
  * mixes the rings into s16 stereo 48 kHz in 512-frame periods and writes them to the FIFO the app
  * plays (GOW3_AUDIO_FIFO, AudioBridge.java), exactly what SDL's disk driver produced there. The
- * blocking write into the small pipe is the device clock, as the disk driver's was. */
+ * FIFO backpressure follows the device clock, as the disk driver's did. */
 #define _GNU_SOURCE
 #include "runtime.h"
 #include <stdio.h>
@@ -22,6 +22,11 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
+#if defined(THOR_EXPERIMENTAL_AUDIO_CHECKPOINT) && defined(GOW3_NO_SDL)
+#define THOR_BIONIC_AUDIO_CHECKPOINT
+#include <poll.h>
+#include <sys/stat.h>
+#endif
 #ifndef GOW3_NO_SDL
 #include <SDL3/SDL.h>
 #endif
@@ -41,7 +46,7 @@
 #define VOLUME_0DB 32768
 
 typedef struct {
-    int used, type, channels, is_float, frames, sample_bytes, std_layout;
+    int used, type, format, channels, is_float, frames, sample_bytes, std_layout;
     int32_t volume[8];
 #ifndef GOW3_NO_SDL
     SDL_AudioStream *stream;
@@ -103,13 +108,33 @@ static void sink_put(Port *p, const void *data, int bytes) { SDL_PutAudioStreamD
 #else
 #define MIX_FRAMES 512
 static int fifo_fd=-1;
+#ifdef THOR_BIONIC_AUDIO_CHECKPOINT
+static int checkpoint_held;
+static int open_playback_fifo(const char *path) {
+    int fd = open(path, O_RDWR | O_CLOEXEC | O_NONBLOCK);
+    if (fd >= 0) {
+        struct stat st;
+        if (fstat(fd, &st) != 0 || !S_ISFIFO(st.st_mode) ||
+            fpathconf(fd, _PC_PIPE_BUF) < (long)(MIX_FRAMES * 2 * sizeof(int16_t))) {
+            close(fd);
+            errno = EINVAL;
+            return -1;
+        }
+    }
+    return fd;
+}
+#endif
 static int audio_backend(void) {
     if (sdl_ready<0) {
         const char *mode=getenv("GOW3_AUDIO"), *path=getenv("GOW3_AUDIO_FIFO");
         sdl_ready=0;
         if ((!mode || strcmp(mode,"none")) && path && *path) {
             /* Read-write like the app's own open: never blocks, whoever came first. */
+#ifdef THOR_BIONIC_AUDIO_CHECKPOINT
+            fifo_fd=open_playback_fifo(path);
+#else
             fifo_fd=open(path,O_RDWR|O_CLOEXEC);
+#endif
             if (fifo_fd<0) fprintf(stderr,"Runtime: audio FIFO %s failed (%s)\n",path,strerror(errno));
             else sdl_ready=1;
         }
@@ -118,6 +143,15 @@ static int audio_backend(void) {
     return sdl_ready;
 }
 /* Source samples (SDL channel order: FL FR FC LFE BL BR SL SR) of one frame to stereo. */
+static int mix_gain_sample(float value) {
+    // Leave mixing headroom while bounding invalid or out-of-range float input.
+    const float limit = 0x1p24f;
+    if (value >= -limit && value <= limit) return (int)value;
+    if (value > limit) return (int)limit;
+    if (value < -limit) return -(int)limit;
+    return 0;
+}
+
 static void frame_to_stereo(const Port *p, const unsigned char *in, int *l, int *r) {
     float v[8];
     for (int c=0;c<p->channels;++c) {
@@ -132,31 +166,71 @@ static void frame_to_stereo(const Port *p, const unsigned char *in, int *l, int 
         const float n=1.0f/2.7071f;
         fl=(v[0]+0.7071f*v[2]+0.5f*v[4]+0.5f*v[6])*n; fr=(v[1]+0.7071f*v[2]+0.5f*v[5]+0.5f*v[7])*n;
     }
-    *l=(int)fl; *r=(int)fr;
+    *l=mix_gain_sample(fl); *r=mix_gain_sample(fr);
+}
+static size_t ring_mix(const Port *p, int32_t *acc) {
+    const size_t frame_bytes = (size_t)p->channels * (size_t)p->sample_bytes;
+    const size_t available = p->ring_len / frame_bytes;
+    const size_t frames = available < MIX_FRAMES ? available : MIX_FRAMES;
+    unsigned char frame[8 * 4];
+    size_t head = p->ring_head;
+    for (size_t f = 0; f < frames; ++f) {
+        for (size_t i = 0; i < frame_bytes; ++i) frame[i] = p->ring[(head + i) % p->ring_cap];
+        head = (head + frame_bytes) % p->ring_cap;
+        int left, right;
+        frame_to_stereo(p, frame, &left, &right);
+        acc[2*f] += left;
+        acc[2*f+1] += right;
+    }
+    return frames * frame_bytes;
+}
+static void ring_consume(Port *p, size_t bytes) {
+    p->ring_head = (p->ring_head + bytes) % p->ring_cap;
+    p->ring_len -= bytes;
 }
 static void *mixer_thread(void *arg) {
     (void)arg;
     int16_t out[MIX_FRAMES*2];
     static int32_t acc[MIX_FRAMES*2];
-    unsigned char frame[8*4];
     for (;;) {
+#ifdef THOR_BIONIC_AUDIO_CHECKPOINT
+        struct pollfd writable = {.fd = fifo_fd, .events = POLLOUT};
+        if (poll(&writable, 1, 20) <= 0 || !(writable.revents & POLLOUT)) continue;
+        size_t pending[PORTS] = {0};
+#endif
         memset(acc,0,sizeof acc);
         pthread_mutex_lock(&table_lock);
         for (int id=0;id<PORTS;++id) {
             Port *p=&ports[id];
             if (!p->used || !p->sink) continue;
-            const size_t fb=(size_t)p->channels*(size_t)p->sample_bytes;
             pthread_mutex_lock(&p->ring_lock);
-            for (int f=0;f<MIX_FRAMES && p->ring_len>=fb;++f) {
-                for (size_t i=0;i<fb;++i) frame[i]=p->ring[(p->ring_head+i)%p->ring_cap];
-                p->ring_head=(p->ring_head+fb)%p->ring_cap; p->ring_len-=fb;
-                int l, r; frame_to_stereo(p,frame,&l,&r);
-                acc[2*f]+=l; acc[2*f+1]+=r;
-            }
+            size_t bytes = ring_mix(p, acc);
+#ifdef THOR_BIONIC_AUDIO_CHECKPOINT
+            pending[id] = bytes;
+#else
+            ring_consume(p, bytes);
+#endif
             pthread_mutex_unlock(&p->ring_lock);
         }
+#ifndef THOR_BIONIC_AUDIO_CHECKPOINT
         pthread_mutex_unlock(&table_lock);
+#endif
         for (int i=0;i<MIX_FRAMES*2;++i) out[i]=(int16_t)(acc[i]>32767 ? 32767 : acc[i]<-32768 ? -32768 : acc[i]);
+#ifdef THOR_BIONIC_AUDIO_CHECKPOINT
+        // One nonblocking, atomic FIFO write. Keep the rings intact until
+        // the player accepts the entire batch, including under backpressure.
+        ssize_t written = write(fifo_fd, out, sizeof out);
+        if (written == sizeof out) {
+            for (int id = 0; id < PORTS; ++id) {
+                if (!pending[id]) continue;
+                pthread_mutex_lock(&ports[id].ring_lock);
+                ring_consume(&ports[id], pending[id]);
+                pthread_mutex_unlock(&ports[id].ring_lock);
+            }
+        }
+        pthread_mutex_unlock(&table_lock);
+        if (written < 0 && errno != EINTR) usleep(5000);
+#else
         const unsigned char *at=(const unsigned char *)out; size_t left=sizeof out;
         while (left) {
             ssize_t n=write(fifo_fd,at,left);
@@ -164,26 +238,38 @@ static void *mixer_thread(void *arg) {
             if (n<0) { usleep(5000); continue; }
             at+=n; left-=(size_t)n;
         }
+#endif
     }
     return NULL;
+}
+static int mixer_started;
+static int start_mixer(void) {
+    if (!mixer_started) {
+        pthread_t thread;
+        pthread_attr_t attr;
+        if (pthread_attr_init(&attr) != 0) return 0;
+        if (pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED) == 0)
+            mixer_started = pthread_create(&thread, &attr, mixer_thread, NULL) == 0;
+        pthread_attr_destroy(&attr);
+    }
+    return mixer_started;
 }
 static int sink_open(Port *p) {
     p->ring_cap=(size_t)p->frames*(size_t)p->channels*(size_t)p->sample_bytes*16;
     p->ring=malloc(p->ring_cap); p->ring_head=p->ring_len=0;
     if (!p->ring) return 0;
-    pthread_mutex_init(&p->ring_lock,NULL);
-    static int started;
-    if (!started) {
-        pthread_t t; pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setdetachstate(&a,PTHREAD_CREATE_DETACHED);
-        started=pthread_create(&t,&a,mixer_thread,NULL)==0;
-        pthread_attr_destroy(&a);
-        if (!started) { free(p->ring); p->ring=NULL; return 0; }
+    int initialized_lock = pthread_mutex_init(&p->ring_lock, NULL) == 0;
+    if (!initialized_lock || !start_mixer()) {
+        if (initialized_lock) pthread_mutex_destroy(&p->ring_lock);
+        free(p->ring); p->ring=NULL;
+        return 0;
     }
     return 1;
 }
 static void sink_close(Port *p) {
     /* Under table_lock (audio_close), like the mixer's walk: it never touches the ring after this. */
     p->sink=0; free(p->ring); p->ring=NULL;
+    pthread_mutex_destroy(&p->ring_lock);
 }
 static int sink_queued(Port *p) { pthread_mutex_lock(&p->ring_lock); int n=(int)p->ring_len; pthread_mutex_unlock(&p->ring_lock); return n; }
 static void sink_put(Port *p, const void *data, int bytes) {
@@ -208,11 +294,26 @@ static int port_range(int type, int *first, int *last) {
     default: return 0;
     }
 }
+static void configure_port(Port *p, int type, unsigned length, unsigned format) {
+    static const int channels[8]={1,2,8,1,2,8,8,8};
+    p->used=1; p->type=type; p->format=(int)format; p->channels=channels[format];
+    p->is_float=format>=3 && format!=6; p->sample_bytes=p->is_float ? 4 : 2;
+    p->frames=(int)length; p->std_layout=format>=6;
+    for (int c=0;c<8;++c) p->volume[c]=VOLUME_0DB;
+}
 static Port *port_of(int32_t handle, int32_t *error) {
     int id=handle & 0xff;
     if ((handle & 0x3f000000)!=0x20000000 || id>=PORTS) { *error=ERR_INVALID_PORT; return NULL; }
     if (!ports[id].used) { *error=ERR_NOT_OPENED; return NULL; }
     return &ports[id];
+}
+
+static Port *lock_port(int32_t handle, int32_t *error) {
+    pthread_mutex_lock(&table_lock);
+    Port *port = port_of(handle, error);
+    if (port) pthread_mutex_lock(&port->lock);
+    pthread_mutex_unlock(&table_lock);
+    return port;
 }
 
 static ABI int32_t audio_init(void) {
@@ -224,24 +325,30 @@ static ABI int32_t audio_init(void) {
 }
 static ABI int32_t audio_open(int32_t user, int32_t type, int32_t index, uint32_t length, uint32_t freq, uint32_t param) {
     (void)user; (void)index;
-    if (!initialized) return ERR_NOT_INIT;
+    pthread_mutex_lock(&table_lock);
+    int ready = initialized;
+    pthread_mutex_unlock(&table_lock);
+    if (!ready) return ERR_NOT_INIT;
     if (!length || length>2048 || (length & 0xff)) return ERR_INVALID_SIZE;
     if (freq!=48000) return ERR_INVALID_FREQ;
     uint32_t format=param & 0xff;
     if (format>7) return ERR_INVALID_FORMAT;
     int first, last;
     if (!port_range(type,&first,&last)) return ERR_INVALID_TYPE;
-    static const int channels[8]={1,2,8,1,2,8,8,8};
     pthread_mutex_lock(&table_lock);
+#ifdef THOR_BIONIC_AUDIO_CHECKPOINT
+    if (checkpoint_held) { pthread_mutex_unlock(&table_lock); return ERR_NOT_OPENED; }
+#endif
     int id=-1;
     for (int i=first;i<=last;++i) if (!ports[i].used) { id=i; break; }
     if (id<0) { pthread_mutex_unlock(&table_lock); return ERR_PORT_FULL; }
     Port *p=&ports[id];
     memset(p,0,sizeof(*p));
-    pthread_mutex_init(&p->lock,NULL);
-    p->used=1; p->type=type; p->channels=channels[format]; p->is_float=format>=3 && format!=6;
-    p->sample_bytes=p->is_float ? 4 : 2; p->frames=(int)length; p->std_layout=format>=6;
-    for (int c=0;c<8;++c) p->volume[c]=VOLUME_0DB;
+    if (pthread_mutex_init(&p->lock,NULL) != 0) {
+        pthread_mutex_unlock(&table_lock);
+        return ERR_NOT_OPENED;
+    }
+    configure_port(p, type, length, format);
     if (audio_backend()) p->sink=sink_open(p);
     p->stats=getenv("GOW3_AUDIO_STATS")!=NULL;
     const char *dump=getenv("GOW3_AUDIO_DUMP");
@@ -266,6 +373,7 @@ static ABI int32_t audio_close(int32_t handle) {
         p->dump=NULL;
         p->sink=0; p->used=0;
         pthread_mutex_unlock(&p->lock);
+        pthread_mutex_destroy(&p->lock);
     }
     pthread_mutex_unlock(&table_lock);
     return p ? 0 : error;
@@ -273,11 +381,8 @@ static ABI int32_t audio_close(int32_t handle) {
 /* `pace`: wait for this port's next period. sceAudioOutOutputs waits once for all its ports. */
 static int32_t output_port(int32_t handle, const void *data, int pace) {
     int32_t error=0;
-    pthread_mutex_lock(&table_lock);
-    Port *p=port_of(handle,&error);
-    pthread_mutex_unlock(&table_lock);
+    Port *p=lock_port(handle,&error);
     if (!p) return error;
-    pthread_mutex_lock(&p->lock);
     size_t samples=(size_t)p->frames*(size_t)p->channels, bytes=samples*(size_t)p->sample_bytes;
     uint64_t period=(uint64_t)p->frames*1000000000u/48000u;
     if (data) {
@@ -351,12 +456,9 @@ static ABI int32_t audio_outputs(const OutputParam *params, uint32_t count) {
 }
 static ABI int32_t audio_volume(int32_t handle, int32_t flags, const int32_t *volume) {
     int32_t error=0;
-    pthread_mutex_lock(&table_lock);
-    Port *p=port_of(handle,&error);
-    pthread_mutex_unlock(&table_lock);
+    Port *p=lock_port(handle,&error);
     if (!p) return error;
-    if (!volume) return ERR_INVALID_POINTER;
-    pthread_mutex_lock(&p->lock);
+    if (!volume) { pthread_mutex_unlock(&p->lock); return ERR_INVALID_POINTER; }
     for (int c=0;c<8;++c) if (flags & (1<<c)) {
         if (volume[c]<0 || volume[c]>VOLUME_0DB) { pthread_mutex_unlock(&p->lock); return ERR_INVALID_VOLUME; }
         p->volume[c]=volume[c];
@@ -366,27 +468,26 @@ static ABI int32_t audio_volume(int32_t handle, int32_t flags, const int32_t *vo
 }
 static ABI int32_t audio_state(int32_t handle, PortState *state) {
     int32_t error=0;
-    pthread_mutex_lock(&table_lock);
-    Port *p=port_of(handle,&error);
-    pthread_mutex_unlock(&table_lock);
+    Port *p=lock_port(handle,&error);
     if (!p) return error;
-    if (!state) return ERR_INVALID_POINTER;
+    if (!state) { pthread_mutex_unlock(&p->lock); return ERR_INVALID_POINTER; }
     memset(state,0,sizeof(*state));
     switch (p->type) {
     case 2: case 3: state->output=0x40; state->channel=1; break;          /* headphone */
     case 4: state->output=0x04; state->channel=1; state->volume=127; break; /* pad speaker */
     default: state->output=0x01; state->channel=(uint8_t)(p->channels>2 ? 2 : p->channels); break;
     }
+    pthread_mutex_unlock(&p->lock);
     return 0;
 }
 static ABI int32_t audio_last_time(int32_t handle, uint64_t *time) {
     int32_t error=0;
-    pthread_mutex_lock(&table_lock);
-    Port *p=port_of(handle,&error);
-    pthread_mutex_unlock(&table_lock);
+    Port *p=lock_port(handle,&error);
     if (!p) return error;
-    if (!time) return ERR_INVALID_POINTER;
-    *time=p->last_output_us; return 0;
+    if (!time) { pthread_mutex_unlock(&p->lock); return ERR_INVALID_POINTER; }
+    *time=p->last_output_us;
+    pthread_mutex_unlock(&p->lock);
+    return 0;
 }
 
 static const RuntimeExport exports[]={
@@ -398,4 +499,7 @@ static const RuntimeExport exports[]={
 uintptr_t runtime_audio_resolve(const char *name) { return RUNTIME_LOOKUP(exports,name); }
 void runtime_audio_report(void) { printf("Runtime: audio ports opened=%zu, buffers output=%zu\n",ports_opened,buffers_out); }
 
+#ifdef THOR_BIONIC_AUDIO_CHECKPOINT
+#include "thor_audio_checkpoint.inc"
+#endif
 #endif

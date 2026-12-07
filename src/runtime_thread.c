@@ -28,6 +28,10 @@
 #define MIN_STACK (64*1024)
 #define DEFAULT_STACK (1024*1024)
 #define DEFAULT_PRIO 700
+#if defined(THOR_EXPERIMENTAL_THREAD_CHECKPOINT) && defined(__ANDROID__) && !defined(GUEST_CPU_NATIVE)
+#define THOR_RUNTIME_THREAD_CHECKPOINT
+#include "thor_thread_checkpoint.h"
+#endif
 
 typedef void *(ABI *GuestEntry)(void *);
 typedef struct ThreadAttr {
@@ -56,6 +60,9 @@ typedef struct GuestThread {
     jmp_buf exit_jump;
 #endif
     struct GuestThread *next;
+#ifdef THOR_RUNTIME_THREAD_CHECKPOINT
+    int checkpoint_pending, checkpoint_restored;
+#endif
 } GuestThread;
 
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
@@ -80,7 +87,16 @@ static _Thread_local GuestThread *current;
 static _Thread_local int32_t guest_errno;
 static const unsigned char *tls_template;
 static uint64_t tls_filesz, tls_memsz, tls_align=16;
+static uint64_t thread_dtv[3];
 static size_t created, joined_count, exited;
+#ifdef THOR_RUNTIME_THREAD_CHECKPOINT
+static pthread_cond_t checkpoint_finished = PTHREAD_COND_INITIALIZER;
+static ThorThreadEntryAdapter checkpoint_entry;
+static void *checkpoint_entry_context;
+static ThorThreadMemory thread_memory(const GuestThread *t) {
+    return (ThorThreadMemory){(uintptr_t)t->guest_stack, t->guest_stack_size, (uintptr_t)t->tcb};
+}
+#endif
 
 void runtime_set_main_tls(const void *data,uint64_t filesz,uint64_t memsz,uint64_t align) {
     tls_template=data; tls_filesz=filesz; tls_memsz=memsz; tls_align=align ? align : 16;
@@ -121,9 +137,8 @@ static void attach(GuestThread *t) {
     memset(block,0,total);
     if (tls_filesz) memcpy(block,tls_template,tls_filesz);
     uint64_t *tcb=(uint64_t *)(block+offset);
-    static uint64_t dtv[3];
     tcb[0]=(uint64_t)(uintptr_t)tcb;         /* tcb_self */
-    tcb[1]=(uint64_t)(uintptr_t)dtv;         /* tcb_dtv (static module only) */
+    tcb[1]=(uint64_t)(uintptr_t)thread_dtv;  /* tcb_dtv (static module only) */
     tcb[2]=(uint64_t)(uintptr_t)t;           /* tcb_thread */
     t->tls_block=block; t->tcb=tcb;
     set_gs(tcb);
@@ -284,7 +299,16 @@ static void *host_start(void *p) {
      * may not be nested in guest code, so it runs on this thread's guest stack. */
     if (t->guest_stack) guest_cpu_thread_stack(t->guest_stack+t->guest_stack_size,t->guest_stack_size);
     const uint64_t argument=(uint64_t)(uintptr_t)t->argument;
-    if (!exit_setjmp(t)) t->result=(void *)(uintptr_t)guest_cpu_call((uintptr_t)t->entry,1,&argument);
+    if (!exit_setjmp(t)) {
+#ifdef THOR_RUNTIME_THREAD_CHECKPOINT
+        if (checkpoint_entry) {
+            const ThorThreadMemory memory = thread_memory(t);
+            t->result = (void *)(uintptr_t)checkpoint_entry(t, &memory, (uintptr_t)t->entry,
+                                                           argument, checkpoint_entry_context);
+        } else
+#endif
+        t->result=(void *)(uintptr_t)guest_cpu_call((uintptr_t)t->entry,1,&argument);
+    }
     else guest_cpu_abandon();
     runtime_thread_keys_cleanup();
     guest_cpu_thread_end();
@@ -336,6 +360,23 @@ static ABI int32_t thread_create(GuestThread **out,ThreadAttr **attr,GuestEntry 
 }
 static ABI int32_t thread_join(GuestThread *t,void **result) {
     if (!find_thread(t) || t->host_owned) return ERR(3);
+#ifdef THOR_RUNTIME_THREAD_CHECKPOINT
+    if (t->checkpoint_restored) {
+        if (t == current) return ERR(11);
+        pthread_mutex_lock(&lock);
+        int32_t status = 0;
+        if (t->checkpoint_pending) status = ERR(3);
+        else if (t->detached || t->joined) status = ERR(22);
+        else {
+            t->joined = 1;
+            while (!t->finished) pthread_cond_wait(&checkpoint_finished, &lock);
+            if (result) *result = t->result;
+            ++joined_count;
+        }
+        pthread_mutex_unlock(&lock);
+        return status;
+    }
+#endif
     if (t==current) return ERR(11);
     if (t->detached || t->joined) return ERR(22);
     t->joined=1;
@@ -348,6 +389,17 @@ static ABI int32_t thread_join(GuestThread *t,void **result) {
 }
 static ABI int32_t thread_detach(GuestThread *t) {
     if (!find_thread(t)) return ERR(3);
+#ifdef THOR_RUNTIME_THREAD_CHECKPOINT
+    if (t->checkpoint_restored) {
+        pthread_mutex_lock(&lock);
+        int32_t status = 0;
+        if (t->checkpoint_pending) status = ERR(3);
+        else if (t->detached || t->joined) status = ERR(22);
+        else t->detached = 1;
+        pthread_mutex_unlock(&lock);
+        return status;
+    }
+#endif
     if (t->detached) return ERR(22);
     t->detached=1;
     if (!t->host_owned) pthread_detach(t->host);
@@ -430,4 +482,8 @@ void runtime_thread_report(void) {
     printf("Runtime: guest threads created=%zu, exited=%zu, joined=%zu\n",created,exited,joined_count);
     pthread_mutex_unlock(&lock);
 }
+
+#ifdef THOR_RUNTIME_THREAD_CHECKPOINT
+#include "thor_thread_checkpoint.inc"
+#endif
 

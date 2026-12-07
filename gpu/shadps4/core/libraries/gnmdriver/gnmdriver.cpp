@@ -4,6 +4,8 @@
 #include "gnm_error.h"
 #include "gnmdriver.h"
 
+#include <atomic>
+
 #include "common/assert.h"
 #include "common/debug.h"
 #include "common/elf_info.h"
@@ -64,7 +66,7 @@ static constexpr std::array indirect_sgpr_offsets{0u, 0u, 0x4cu, 0u, 0xccu, 0u, 
 static constexpr bool UseNeoCompatSequences = false;
 
 // In case if `submitDone` is issued we need to block submissions until GPU idle
-static u32 submission_lock{};
+static std::atomic<bool> submission_lock{};
 std::condition_variable cv_lock{};
 std::mutex m_wait_idle{};
 std::mutex m_submit_lock{};
@@ -80,14 +82,18 @@ static constexpr u32 tessellation_offchip_buffer_size = 0x800000u;
 
 static void ResetSubmissionLock(Platform::InterruptId irq) {
     std::unique_lock lock{m_wait_idle};
-    submission_lock = 0;
+    // An idle notification can arrive after a newer buffer was queued.
+    if (!submission_lock || !liverpool->IsGpuIdle()) {
+        return;
+    }
+    submission_lock = false;
     cv_lock.notify_all();
 }
 
 static void WaitGpuIdle() {
     HLE_TRACE;
     std::unique_lock lock{m_wait_idle};
-    cv_lock.wait(lock, [] { return submission_lock == 0; });
+    cv_lock.wait(lock, [] { return !submission_lock; });
 }
 
 // Write a special ending NOP packet with N DWs data block
@@ -162,7 +168,7 @@ s32 PS4_SYSV_ABI sceGnmAddEqEvent(OrbisKernelEqueue eq, u64 id, void* udata) {
 
 int PS4_SYSV_ABI sceGnmAreSubmitsAllowed() {
     LOG_TRACE(Lib_GnmDriver, "called");
-    return submission_lock == 0;
+    return !submission_lock;
 }
 
 int PS4_SYSV_ABI sceGnmBeginWorkload(u32 workload_stream, u64* workload) {
@@ -2357,8 +2363,11 @@ s32 PS4_SYSV_ABI sceGnmSubmitDone() {
     LOG_DEBUG(Lib_GnmDriver, "called");
     std::scoped_lock lk{m_submit_lock};
     WaitGpuIdle();
-    if (!liverpool->IsGpuIdle()) {
-        submission_lock = true;
+    {
+        // Serialize the decision with the IRQ handler, so a retiring batch
+        // cannot clear the flag before the waiter has armed it.
+        std::scoped_lock idle_lock{m_wait_idle};
+        submission_lock = !liverpool->IsGpuIdle();
     }
     liverpool->SubmitDone();
     send_init_packet = true;

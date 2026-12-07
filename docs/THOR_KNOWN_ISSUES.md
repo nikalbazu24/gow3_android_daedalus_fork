@@ -14,8 +14,9 @@
   QEMU. Pendiente comprobar en el Odin el cierre observado en Poseidón.
 - **Guardado rápido parcialmente preparado:** catálogo y almacenamiento en código,
   sin captura/restauración nativa. Botones deshabilitados; no hay estados del juego.
-  Falta vista previa, control de savedata y durabilidad del directorio ante pérdida
-  eléctrica. Los tests sintéticos solo validan la capa de archivos.
+  Falta vista previa, control de savedata y validar en Android la sincronización
+  de los directorios ante pérdida eléctrica. Los tests sintéticos solo validan
+  la capa de archivos.
 
 - **THOR-QS-01 — URGENTE, guardado rápido pendiente:** prioridad explícita del usuario,
   con interfaz y metadatos propios especificados en THOR_ARCHITECTURE.md. Todavía

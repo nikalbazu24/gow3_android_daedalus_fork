@@ -18,6 +18,14 @@ typedef struct {
 void gow3gpu_register_kernel(void);
 /* Creates window, Vulkan device, presenter and GPU command processor. */
 int gow3gpu_init(const Gow3GpuConfig *config);
+/* Runs the renderer phase of a checkpoint with the command and presentation
+ * workers stopped at a completed frame. Call after parking the guest and any
+ * external renderer producers, with no GPU/VideoOut locks held. The timeout
+ * covers admission. After admission, the callback finishes before return.
+ * Returns -1 if unavailable or busy, otherwise the capture callback's result.
+ */
+int gow3gpu_capture_at_checkpoint(int (*capture)(void*), void* context,
+                                  uint32_t admission_timeout_ms);
 /* Function for an imported NID ("NID#lib#mod"), or 0 when the GPU library does not provide it. */
 uintptr_t gow3gpu_resolve(const char *scoped_nid);
 /* Called first by the loader's SIGSEGV handler: 1 when a GPU page-tracking fault was handled. */

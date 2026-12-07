@@ -212,6 +212,12 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
 
 }
 
+bool Presenter::DrainScheduledWritesForCheckpoint() {
+    return rasterizer->DrainScheduledWritesForCheckpoint() &&
+           flip_scheduler.FinishGuestWritesForCheckpoint() &&
+           present_scheduler.FinishGuestWritesForCheckpoint();
+}
+
 Presenter::~Presenter() {
 
     draw_scheduler.Finish();

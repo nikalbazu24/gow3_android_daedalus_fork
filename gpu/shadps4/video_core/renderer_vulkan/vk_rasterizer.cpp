@@ -1762,6 +1762,12 @@ void Rasterizer::Finish() {
     scheduler.Finish();
 }
 
+bool Rasterizer::DrainScheduledWritesForCheckpoint() {
+    DrainDrawPipe();
+    return scheduler.FinishGuestWritesForCheckpoint() &&
+           texture_cache.DrainReadbacksForCheckpoint();
+}
+
 void Rasterizer::OnSubmit() {
     DrainDrawPipe();
     if (fault_process_pending) {

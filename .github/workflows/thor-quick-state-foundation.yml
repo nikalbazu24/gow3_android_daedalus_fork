@@ -6,6 +6,10 @@ on:
       - 'android-launcher/**'
       - 'tools/thor/stage_independent.py'
       - 'tests/test_thor_independent.py'
+      - 'src/runtime_memory.c'
+      - 'src/thor_checkpoint_barrier.*'
+      - 'src/thor_memory_checkpoint.*'
+      - 'tests/test_thor_memory_checkpoint.*'
       - '.github/workflows/thor-quick-state-foundation.yml'
   # The manual workflow can also validate the independent APK against the original.
   workflow_dispatch:
@@ -30,10 +34,10 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
-      - name: Check localization and native integrity contracts
+      - name: Test localization, runtime integrity, and native memory checkpoints
         env:
           PYTHONPATH: tests
-        run: python -m unittest test_thor_independent -v
+        run: python -m unittest test_thor_independent test_thor_memory_checkpoint -v
       - name: Stage exact original runtime for UI compilation
         run: |
           set -euo pipefail

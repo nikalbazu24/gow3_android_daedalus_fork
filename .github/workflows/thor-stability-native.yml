@@ -4,10 +4,34 @@ on:
     branches: [thor/stability-quicksave, thor/pre-release-review]
     paths:
       - 'gpu/shim/thor_command_arena.h'
+      - 'gpu/shim/gow3_submission_queue.h'
+      - 'gpu/gow3gpu.h'
+      - 'gpu/shim/gow3gpu.cpp'
+      - 'gpu/shadps4/core/libraries/videoout/driver.cpp'
+      - 'gpu/shadps4/core/libraries/videoout/driver.h'
+      - 'gpu/shadps4/core/libraries/videoout/video_out.cpp'
+      - 'gpu/shadps4/video_core/renderer_vulkan/vk_presenter.cpp'
+      - 'gpu/shadps4/video_core/renderer_vulkan/vk_presenter.h'
+      - 'gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp'
+      - 'gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.h'
+      - 'gpu/shadps4/video_core/renderer_vulkan/vk_scheduler.cpp'
+      - 'gpu/shadps4/video_core/renderer_vulkan/vk_scheduler.h'
+      - 'gpu/shadps4/video_core/texture_cache/texture_cache.h'
+      - 'gpu/shim/thor_gpu_checkpoint_request.h'
+      - 'gpu/shim/thor_presentation_checkpoint.h'
       - 'gpu/shadps4/video_core/amdgpu/liverpool.cpp'
       - 'gpu/shadps4/video_core/amdgpu/liverpool.h'
+      - 'gpu/shadps4/core/libraries/gnmdriver/gnmdriver.cpp'
       - 'gpu/shadps4/video_core/buffer_cache/buffer.cpp'
+      - 'gpu/shadps4/video_core/buffer_cache/buffer.h'
+      - 'gpu/shadps4/video_core/buffer_cache/buffer_allocation_recovery.h'
+      - 'gpu/shadps4/video_core/renderer_vulkan/vk_staging_buffer_pool.*'
+      - 'gpu/shadps4/video_core/texture_cache/readback_queue.h'
+      - 'gpu/shadps4/video_core/texture_cache/texture_cache.cpp'
       - 'tests/test_thor_command_arena.cpp'
+      - 'tests/test_thor_gpu_submission.cpp'
+      - 'tests/test_thor_buffer_allocation_recovery.cpp'
+      - 'tests/test_readback_queue.cpp'
       - 'ci/setup-deps.sh'
       - '.github/workflows/thor-stability-native.yml'
   workflow_dispatch:
@@ -27,6 +51,13 @@ jobs:
           mkdir -p out/thor-stability-tests
           g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g -pthread -Igpu/shim tests/test_thor_command_arena.cpp -o out/thor-stability-tests/arena
           out/thor-stability-tests/arena | tee out/thor-stability-tests/result.txt
+          for test_name in test_thor_buffer_allocation_recovery test_readback_queue test_thor_gpu_submission; do
+            g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -fno-omit-frame-pointer -O1 -g -pthread -Igpu/shim -Igpu/shadps4 \
+              "tests/$test_name.cpp" -o "out/thor-stability-tests/$test_name"
+            "out/thor-stability-tests/$test_name"
+            echo "$test_name passed" | tee -a out/thor-stability-tests/result.txt
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Thor-command-arena-tests
@@ -106,21 +137,44 @@ jobs:
           abi(Path(os.environ['GOW3_NDK'])/'toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf',
               Path('out/thor-stability/original.so'), Path('out/thor-stability/baseline.so'))
           PY
-      - name: Apply the command-copy and allocation diagnostics changes
+      - name: Apply the command-copy, memory recovery and renderer checkpoint changes
         run: |
           set -euo pipefail
-          cpp=gpu/shadps4/video_core/amdgpu/liverpool.cpp
-          hdr=gpu/shadps4/video_core/amdgpu/liverpool.h
-          buffer=gpu/shadps4/video_core/buffer_cache/buffer.cpp
-          test "$(git -C ub2 hash-object "$cpp")" = f797332b5db3f11b867cbd89e131dae4866e2f92
-          test "$(git -C ub2 hash-object "$hdr")" = 91804dda9c3bb2ff6410b9949e911be534b3d90f
-          test "$(git -C ub2 hash-object "$buffer")" = 4babd817496d4c729b42cd97b267c9b1a540d8ed
-          cp "$cpp" "ub2/$cpp"
-          cp "$hdr" "ub2/$hdr"
-          cp "$buffer" "ub2/$buffer"
-          cp gpu/shim/thor_command_arena.h ub2/gpu/shim/
-          git -C ub2 diff -- "$cpp" "$hdr" "$buffer" > out/thor-stability/native-stability.patch
-          cp gpu/shim/thor_command_arena.h out/thor-stability/
+          declare -A original=(
+            [gpu/gow3gpu.h]=22d545424a02138eba29a41985ea9a52038b8766
+            [gpu/shim/gow3gpu.cpp]=68c659c0e72e7b5e0a7a13d9f62f5551f284889c
+            [gpu/shadps4/core/libraries/videoout/driver.cpp]=3c15290f762cebe44edd0c61e7ce69eee2d314c6
+            [gpu/shadps4/core/libraries/videoout/driver.h]=e8ccc664dfa8de0edf680fa4bcc6a01b1be6402a
+            [gpu/shadps4/core/libraries/videoout/video_out.cpp]=1cf6d2a83a365fa6ce4215cfbb3b81c6c70a1b13
+            [gpu/shadps4/video_core/renderer_vulkan/vk_presenter.cpp]=38da354bf171500c3fa66a0704a90ba17107536c
+            [gpu/shadps4/video_core/renderer_vulkan/vk_presenter.h]=4cc660b9812c54c157759c66ad1294d49924a796
+            [gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp]=37db8153987f65d4b50e241a8201e2fab84f9248
+            [gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.h]=9f7c0189e710ba8d187433887cf2824b6d032540
+            [gpu/shadps4/video_core/renderer_vulkan/vk_scheduler.cpp]=75cbb798acee152ad9f9e5c0234226d6cd4b2d21
+            [gpu/shadps4/video_core/renderer_vulkan/vk_scheduler.h]=45b554f9da4e96ee52b561ad399abe947c26cf0e
+            [gpu/shadps4/video_core/texture_cache/texture_cache.h]=64c909b62f9a31b987f81a91fbe8422de4a88e72
+            [gpu/shadps4/video_core/amdgpu/liverpool.cpp]=f797332b5db3f11b867cbd89e131dae4866e2f92
+            [gpu/shadps4/video_core/amdgpu/liverpool.h]=91804dda9c3bb2ff6410b9949e911be534b3d90f
+            [gpu/shadps4/core/libraries/gnmdriver/gnmdriver.cpp]=65087ec8827f529b8ae77e14a846e5c8c4cb2ad6
+            [gpu/shadps4/video_core/buffer_cache/buffer.cpp]=4babd817496d4c729b42cd97b267c9b1a540d8ed
+            [gpu/shadps4/video_core/buffer_cache/buffer.h]=9a479192f23c91b815a9ec05502e101106fc96d9
+            [gpu/shadps4/video_core/renderer_vulkan/vk_staging_buffer_pool.cpp]=186496d42111e2755e9dd2c81342a9637b86b58f
+            [gpu/shadps4/video_core/renderer_vulkan/vk_staging_buffer_pool.h]=51b32e0fda8131d75c1784768a33c3b89f451c56
+            [gpu/shadps4/video_core/texture_cache/readback_queue.h]=72b6d6ed73b003527c5365d0de4293ab05c405e8
+            [gpu/shadps4/video_core/texture_cache/texture_cache.cpp]=4d0e35bd29aed3d2f82301f73ed9fd7898be733b
+          )
+          for file in "${!original[@]}"; do
+            test "$(git -C ub2 hash-object "$file")" = "${original[$file]}"
+            cp "$file" "ub2/$file"
+          done
+          git -C ub2 diff -- "${!original[@]}" > out/thor-stability/native-stability.patch
+          for file in gpu/shim/thor_command_arena.h gpu/shim/gow3_submission_queue.h \
+              gpu/shim/thor_gpu_checkpoint_request.h gpu/shim/thor_presentation_checkpoint.h \
+              gpu/shadps4/video_core/buffer_cache/buffer_allocation_recovery.h; do
+            test ! -e "ub2/$file"
+            cp "$file" "ub2/$file"
+            cp "$file" out/thor-stability/
+          done
       - name: Rebuild candidate and retain all ABI checks
         shell: bash -el {0}
         run: |
@@ -134,6 +188,10 @@ jobs:
           cd ..
           grep -aFq 'THOR_COMMAND_COPY mode=' out/thor-stability/libgow3gpu.so
           grep -aFq 'THOR_VULKAN_BUFFER_OOM bytes=' out/thor-stability/libgow3gpu.so
+          grep -aFq 'THOR_VULKAN_STAGING_RECLAIM bytes=' out/thor-stability/libgow3gpu.so
+          "$GOW3_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" --dyn-syms --wide \
+            out/thor-stability/libgow3gpu.so > out/thor-stability/candidate-exports.txt
+          grep -Eq '[[:space:]]gow3gpu_capture_at_checkpoint$' out/thor-stability/candidate-exports.txt
           python - <<'PY' | tee out/thor-stability/candidate-abi.txt
           import os, sys
           from pathlib import Path
@@ -145,7 +203,7 @@ jobs:
           git rev-parse HEAD > out/thor-stability/commit.txt
           git -C ub2 rev-parse HEAD > out/thor-stability/upstream-source.txt
           echo 'Experimental candidate, not hardware validated. No APK produced.' > out/thor-stability/status.txt
-          (cd out/thor-stability && sha256sum *.so native-stability.patch thor_command_arena.h > SHA256SUMS)
+          (cd out/thor-stability && sha256sum *.so native-stability.patch *.h > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: Thor-command-copy-candidate

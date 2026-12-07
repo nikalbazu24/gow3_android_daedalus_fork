@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include <condition_variable>
+#include <chrono>
 #include <deque>
 #include <coroutine>
 #include <exception>
@@ -115,6 +116,11 @@ public:
         std::unique_lock lk{submit_mutex};
         submit_cv.wait(lk, [this] { return num_submits == 0; });
     }
+
+    /// Run control work on the GPU thread at a retired command boundary. All
+    /// external command producers must be parked. Caller holds no GPU locks.
+    int CaptureCheckpointAtIdle(int (*capture)(void*), void* context,
+                                std::chrono::steady_clock::time_point deadline);
 
     /// gow3: also the draw recording thread and the fences it deferred are done (see
     /// work_retired). sceGnmSubmitDone does not block the guest when this is true.

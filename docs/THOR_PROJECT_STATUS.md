@@ -1,5 +1,80 @@
 # Thor — estado verificable
 
+## Guardado rápido nativo en desarrollo
+
+- El renderer tiene un punto de captura que coordina el procesador de comandos,
+  el vblank y la presentación antes de leer la memoria del juego. Las pruebas
+  de escritorio y ARM64 emulado comprueban que una solicitud vencida se
+  descarta y que la presentación se reanuda tras un fallo de captura. Aún
+  falta conectar la captura y restauración al ciclo de una partida real y
+  probar los cierres, la imagen y la carga en el Odin antes de empaquetar.
+- Se conserva el diagnóstico de captura de imágenes RGBA8 y escrituras Vulkan
+  en RAM, y la reanudación de audio PCM, MP3 y ATRAC9. Las pruebas usan
+  procesos y datos sintéticos.
+- Dos hilos creados por el gestor real de Android recuperaron sus pilas de
+  invitado, TLS y handles junto con las regiones de RAM administradas. En el
+  proceso nuevo pudieron consultar su handle y terminar a través de las
+  rutinas de hilos del runtime. Se verificó la reversión ante colisiones y
+  datos truncados. Esta prueba usa una función de reanudación sintética.
+- Dos hilos AOT de prueba se detuvieron juntos y otro proceso reanudó ambos
+  desde sus puntos guardados en Android ARM64 bajo QEMU. Una captura sin todos
+  los hilos, con exceso de espera o con un fallo de escritura se cancela. Si
+  el segundo registro es incompatible o falla la creación del segundo hilo,
+  la carga no inicia el primero.
+- Un programa de prueba en Android ARM64 bajo QEMU guardó sus registros, pila,
+  TLS y memoria en el motor AOT candidato. Otro proceso continuó en la
+  instrucción prevista después de la llamada al runtime y obtuvo el resultado
+  esperado. Se rechazaron una llamada anidada, un fallo al escribir memoria y
+  archivos truncados o incompatibles. El prototipo admite una sola invocación
+  raíz en un punto de reanudación designado.
+- El prototipo captura la memoria de datos gestionada por el runtime y la
+  restaura en otro proceso, usando el asignador real con datos de prueba.
+- La captura espera a dos hilos cooperativos, se cancela si uno tarda demasiado
+  y los reanuda también cuando falla la escritura. La restauración conserva
+  las vistas compartidas y los permisos, y rechaza colisiones sin tocar la
+  memoria preexistente. Pruebas superadas en escritorio y Android ARM64 en QEMU.
+- Se corrigió el desplazamiento de respaldo al dividir una región flexible.
+  Ello permite restaurar los datos y las protecciones de sus páginas correctas.
+- Falta integrar la captura y reanudación del juego completo, incluidos sus
+  hilos, memoria auxiliar, Vulkan, archivos y audio. El guardado rápido
+  permanece deshabilitado y no se generó una APK.
+
+## Correcciones antes de volver a empaquetar
+
+- Se sincronizó la publicación de envíos gráficos y de cómputo con su contador.
+  El consumidor puede acceder a una tarea después de que se registró como
+  pendiente. El aviso de GPU inactiva revalida el estado antes de desbloquear
+  el siguiente lote. Un nuevo aviso de fin de envío llega a la siguiente vuelta
+  si se generó mientras la anterior terminaba. La prueba de productor y
+  consumidor pasó en escritorio y en ARM64 bajo QEMU.
+- Una reserva nueva de staging en Android puede reintentar una vez si Vulkan
+  devuelve falta de memoria de dispositivo. Primero se liberan solo búferes de
+  cuadros previos cuyo trabajo terminó. Los diferidos retenidos y los usados en
+  el cuadro actual quedan intactos. Un fallo tras el reintento mantiene el
+  diagnóstico de solicitud y heap. El analizador distingue los intentos de
+  liberar memoria de las reservas que terminan en cierre.
+- Android conserva la protección de escritura de las copias pendientes hasta
+  retirarlas. Antes se liberaba prematuramente para escrituras vecinas a copias
+  pequeñas, aunque el rango exacto de una instrucción no se pueda deducir de
+  la dirección de fallo. Las lecturas explícitas de imagen esperan incluso a
+  copias que ya perdieron su protección en el modo de escritorio. El ajuste del
+  usuario para leer datos del fotograma anterior se conserva.
+- El almacén de estados sincroniza los directorios antes y después de publicar
+  una generación. Las inyecciones de error comprueban que se conserva la
+  generación anterior. Si falla la sincronización tras el movimiento, el
+  resultado puede estar visible pero no se devuelve éxito. El motor oficial
+  sigue sin una API de captura y restauración de sesión.
+  La restauración conserva el descriptor utilizado para calcular el hash
+  hasta que el motor termina de leerlo. Pasaron las pruebas con reemplazo de
+  la ruta y con corrupción del archivo antes de llamar al motor.
+
+Compilación local de la biblioteca ARM64 correcta, con las 8.684 exportaciones
+de referencia conservadas y sin nuevas importaciones fuertes. Las pruebas de
+recuperación de memoria y lectura diferida pasaron en escritorio y ARM64 bajo
+QEMU. Aún se necesita el Odin para reproducir los dos cierres, comprobar los
+efectos de magia y medir su coste con la partida de referencia. No se ha
+empaquetado una APK.
+
 ## Revisión previa a otra APK
 
 El usuario confirma que una partida manual cargada en el minotauro inicia bien y

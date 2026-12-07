@@ -21,6 +21,7 @@ START = re.compile(r'UB2_GAME_START started_ms=(\d+)')
 END = re.compile(r'UB2_GAME_EXIT code=(-?\d+) started_ms=(\d+) ended_ms=(\d+)')
 COPY_CAPACITY = re.compile(r'^(dcb|ccb) copy buffer out of reserved space$')
 BUFFER_OOM = re.compile(r'THOR_VULKAN_BUFFER_OOM bytes=(\d{1,20}) type=(HostUncached|HostCached|Stream|DeviceLocal)')
+STAGING_RECLAIM = re.compile(r'THOR_VULKAN_STAGING_RECLAIM bytes=([1-9]\d{0,19})')
 HEAP_FIELDS = ('index', 'size_bytes', 'vma_budget_bytes', 'vma_usage_bytes',
                'block_bytes', 'allocation_count')
 BUFFER_OOM_HEAP = re.compile(r'THOR_VULKAN_HEAP ' + ' '.join(
@@ -37,6 +38,7 @@ def parse_game(text):
     started = ended = code = None
     allocation_failure = gpu_stop = False
     buffer_oom = None
+    staging_reclaims = []
     copy_capacity = set()
     command_copy = None
     arena_failure = False
@@ -49,6 +51,7 @@ def parse_game(text):
             frames, gpu, pacing = [], [], []
             allocation_failure = gpu_stop = False
             buffer_oom = None
+            staging_reclaims = []
             copy_capacity = set()
             command_copy = None
             arena_failure = False
@@ -68,6 +71,8 @@ def parse_game(text):
             allocation_failure = True
             buffer_oom = {'requested_buffer_bytes': int(match[1]), 'memory_type': match[2],
                           'vma_heaps': {}}
+        if match := STAGING_RECLAIM.fullmatch(line):
+            staging_reclaims.append(int(match[1]))
         if buffer_oom is not None and (match := BUFFER_OOM_HEAP.fullmatch(line)):
             heap = dict(zip(HEAP_FIELDS, map(int, match.groups())))
             if heap['index'] < 16:  # VK_MAX_MEMORY_HEAPS
@@ -149,6 +154,8 @@ def parse_game(text):
         'gpu_heap_budget_bytes': None,
         'failed_allocation_bytes': buffer_oom['requested_buffer_bytes'] if buffer_oom else None,
         'vulkan_buffer_oom': buffer_oom,
+        'vulkan_staging_reclaim_attempts': len(staging_reclaims),
+        'vulkan_staging_reclaimed_bytes': sum(staging_reclaims) if staging_reclaims else None,
         'limits': 'Intervals include menus/video; not gameplay FPS or 1% lows. Native p99 is per window, never a global percentile. Failure does not prove a driver bug, memory leak, or exhausted system RAM. A load result does not identify the scene. Autosave requests do not verify completed or recoverable saves.',
     }
 

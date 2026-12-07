@@ -10,6 +10,7 @@
 #include <dlfcn.h>
 #endif
 #include <functional>
+#include <latch>
 
 #include "gow3_copy.h"
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
@@ -424,6 +425,20 @@ void Scheduler::Finish(std::source_location caller) {
     const u64 submit_ns = diagnose ? std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::steady_clock::now() - start).count() : 0;
     Wait(presubmit_tick, caller, submit_ns);
+}
+
+bool Scheduler::FinishGuestWritesForCheckpoint() {
+    const auto retired = std::make_shared<std::latch>(1);
+    const u64 tick = CurrentTick();
+    // Device completion precedes the host callbacks that publish some writes.
+    // Put a marker behind those callbacks at the tick Finish will submit.
+    DeferPriorityOperation([retired] { retired->count_down(); });
+    Finish();
+    if (!IsFree(tick)) return false;
+    retired->wait();
+    WaitDeferredSignals();
+    return deferred_signals_done->load(std::memory_order_acquire) >=
+           deferred_signals_issued.load(std::memory_order_relaxed);
 }
 
 void Scheduler::WaitSubmitted(std::source_location caller) {

@@ -30,7 +30,11 @@ public:
     std::uint64_t RequiredTick(std::uint64_t address, std::uint64_t size, bool exact = false) const {
         std::uint64_t tick = 0;
         for (const auto& entry : entries) {
-            if (entry.valid && entry.watched && Overlaps(entry, address, size, exact)) tick = entry.tick;
+            // Explicit byte consumers still need the pending data after a
+            // page watcher has been released by the desktop optimization.
+            if (entry.valid && (exact || entry.watched) && Overlaps(entry, address, size, exact)) {
+                tick = entry.tick;
+            }
         }
         return tick;
     }
