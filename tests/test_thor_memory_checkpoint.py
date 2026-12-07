@@ -35,6 +35,9 @@ class ThorMemoryCheckpointTests(unittest.TestCase):
             run('capture', checkpoint)
             run('restore', checkpoint)
             run('collision', checkpoint)
+            overlay = temp / 'gpu-overlay.thor'
+            run('capture-overlay', overlay)
+            run('restore-overlay', overlay)
             intact = checkpoint.read_bytes()
             self.assertEqual(intact[:8], b'THORMEM1')
             self.assertEqual(len(intact), 48 + 24 + 6 * 48 + 5 * 16384)

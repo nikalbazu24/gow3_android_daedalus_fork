@@ -2,6 +2,7 @@
  * GnmDriver, VideoOut and kernel event queues, adapted to the native loader. */
 #ifndef GOW3GPU_H
 #define GOW3GPU_H
+#include <stddef.h>
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
@@ -26,6 +27,19 @@ int gow3gpu_init(const Gow3GpuConfig *config);
  */
 int gow3gpu_capture_at_checkpoint(int (*capture)(void*), void* context,
                                   uint32_t admission_timeout_ms);
+typedef struct {
+    uintptr_t address;
+    size_t size;
+} ThorGuestWriteRange;
+typedef int (*ThorCheckpointBufferSink)(void *context, const ThorGuestWriteRange *ranges,
+                                        size_t count, const void *bytes, size_t byte_count);
+/* Same pause contract as gow3gpu_capture_at_checkpoint. The callback receives
+ * packed bytes for pending writes held by guest-backed Vulkan buffer arenas.
+ * Consume the byte view during the call. A Vulkan failure during submission
+ * or completion returns -2 and requires rebuilding the renderer session.
+ */
+int gow3gpu_capture_checkpoint_buffers(ThorCheckpointBufferSink capture, void *context,
+                                       uint32_t admission_timeout_ms, uint64_t byte_budget);
 /* Function for an imported NID ("NID#lib#mod"), or 0 when the GPU library does not provide it. */
 uintptr_t gow3gpu_resolve(const char *scoped_nid);
 /* Called first by the loader's SIGSEGV handler: 1 when a GPU page-tracking fault was handled. */

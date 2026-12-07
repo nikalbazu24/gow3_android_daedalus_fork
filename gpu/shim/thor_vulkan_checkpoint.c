@@ -8,7 +8,6 @@
 
 #define THOR_VK_IMAGES_MAX 256
 #define THOR_VK_MIPS_MAX 15
-#define THOR_VK_BUFFER_RANGES_MAX 4096
 static const unsigned char checkpoint_magic[8] = {'T','H','O','R','V','K','I','1'};
 _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "Thor Vulkan checkpoint is little-endian");
 
@@ -263,14 +262,14 @@ static int submit_transfer(const ThorVulkanContext *ctx, const VulkanDispatch *v
     const VkSubmitInfo submit = {
         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &command,
     };
-    if (vk->QueueSubmit(ctx->queue, 1, &submit, staging->fence) != VK_SUCCESS) return -1;
+    if (vk->QueueSubmit(ctx->queue, 1, &submit, staging->fence) != VK_SUCCESS) return -2;
     const VkResult result = vk->WaitForFences(ctx->device, 1, &staging->fence, VK_TRUE, UINT64_MAX);
     if (result == VK_SUCCESS) return 0;
     if (result != VK_ERROR_DEVICE_LOST) {
         const VkResult idle = vk->QueueWaitIdle(ctx->queue);
         staging->in_flight = idle != VK_SUCCESS && idle != VK_ERROR_DEVICE_LOST;
     }
-    return -1;
+    return -2;
 }
 
 static int invalidate_staging(const ThorVulkanContext *ctx, const VulkanDispatch *vk, const Staging *staging) {
@@ -296,8 +295,10 @@ static int checkpoint_transfer(const ThorVulkanContext *ctx, const ThorVulkanIma
     };
     uint64_t checksum;
     if (restore) {
+        unsigned char trailing[2];
         if (fread(staging.map, (size_t)bytes, 1, stream) != 1 ||
-            fread(&checksum, sizeof(checksum), 1, stream) != 1 || fgetc(stream) != EOF || ferror(stream) ||
+            fread(&checksum, sizeof(checksum), 1, stream) != 1 ||
+            fread(trailing, 1, sizeof(trailing), stream) != 0 || ferror(stream) ||
             checksum != image_checksum(staging.map, (size_t)bytes) ||
             (!staging.coherent && vk.FlushMappedMemoryRanges(ctx->device, 1, &range) != VK_SUCCESS))
             goto done;
@@ -365,7 +366,12 @@ int thor_vulkan_checkpoint_collect_buffers(const ThorVulkanContext *ctx,
         at += ranges[i].size;
     }
     record_host_read(&vk, command, staging.buffer);
-    if (submit_transfer(ctx, &vk, &staging, command) || invalidate_staging(ctx, &vk, &staging)) goto done;
+    const int transfer = submit_transfer(ctx, &vk, &staging, command);
+    if (transfer) {
+        result = transfer;
+        goto done;
+    }
+    if (invalidate_staging(ctx, &vk, &staging)) goto done;
     result = publish(opaque, staging.map, (size_t)bytes);
 done:
     destroy_staging(ctx, &vk, &staging);

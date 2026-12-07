@@ -181,6 +181,17 @@ los rangos superpuestos y las vistas del mismo respaldo físico. Los
 decodificadores AJM de prueba reconstruyen MP3 y ATRAC9 y comparan las
 muestras restauradas con una ejecución continua en ARM64 emulado.
 
+`gow3gpu_capture_checkpoint_buffers` usa la misma pausa para leer intervalos
+pendientes de los búferes Vulkan de la partida. Comprueba el seguimiento de
+páginas y la residencia de cada intervalo. Le entrega al controlador un
+solo lote de bytes, sin cambiar las protecciones ni descargar los datos a la
+RAM activa. `thor_memory_checkpoint_write_with_overlay` usa los bytes al
+escribir `THORMEM1`. Rechaza huecos y superposiciones en el respaldo físico
+antes de escribir el índice. El proceso de carga sigue leyendo el mismo
+formato. Esta ruta cubre RAM administrada y búferes del caché. Aún quedan
+recursos gráficos con estado propio, como imágenes de profundidad, y la
+integración del guardado y la carga desde el juego.
+
 Una copia del último checkpoint es otra función y debe identificarse como tal; su
 consistencia requiere un guardado completado y ausencia garantizada de escritores,
 no solo abrir el menú, esperar un intervalo o detectar la creación de un icono.

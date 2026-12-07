@@ -48,9 +48,11 @@ typedef struct {
 } Images;
 
 static unsigned checkpoint_submits;
+static int fail_checkpoint_submit;
 static VKAPI_ATTR VkResult VKAPI_CALL checkpoint_submit(VkQueue queue, uint32_t count,
                                                         const VkSubmitInfo *infos, VkFence fence) {
     ++checkpoint_submits;
+    if (fail_checkpoint_submit) return VK_ERROR_DEVICE_LOST;
     return vkQueueSubmit(queue, count, infos, fence);
 }
 
@@ -267,13 +269,14 @@ static uint32_t guest_word(uintptr_t address) {
     return word;
 }
 
-static void check_guest_pattern(void) {
+static void check_guest_pattern(int overlay) {
     assert(runtime_memory_is_mapped(DIRECT, 2 * PAGE));
     assert(runtime_memory_is_mapped(ALIAS, PAGE));
     assert(runtime_memory_is_mapped(FLEX, PAGE));
-    const uint32_t expected[] = {0, FILL_A, FILL_B, FILL_B, FILL_A, 0};
+    const uint32_t expected[] = {0, FILL_A, overlay ? FILL_A : FILL_B, overlay ? FILL_A : FILL_B, FILL_A, 0};
     assert(!memcmp((const void *)(DIRECT + 28), expected, sizeof(expected)));
     assert(!memcmp((const void *)(ALIAS + 28), expected, sizeof(expected)));
+    if (overlay) assert(guest_word(ALIAS + 52) == FILL_B && guest_word(DIRECT + 56) == FILL_B);
     assert(guest_word(DIRECT + PAGE - 4) == FILL_C && guest_word(DIRECT + PAGE) == FILL_C);
     assert(guest_word(DIRECT + PAGE - 8) == 0 && guest_word(DIRECT + PAGE + 4) == 0);
     assert(guest_word(FLEX + 12) == 0 && guest_word(FLEX + 16) == FILL_D);
@@ -291,7 +294,7 @@ static int publish_memory(void *context, const void *bytes, size_t size) {
     };
     assert(thor_memory_checkpoint_publish_gpu_writes(destinations, 4, bytes, size - 1) != 0);
     const int result = thor_memory_checkpoint_publish_gpu_writes(destinations, 4, bytes, size);
-    if (!result) check_guest_pattern();
+    if (!result) check_guest_pattern(0);
     return result;
 }
 
@@ -314,7 +317,18 @@ static void observe_map(uintptr_t address, uint64_t size) {
     ++observed_maps;
 }
 
-static void capture_guest_memory(FILE *output, const Backend *gpu) {
+static int save_overlay(void *context, const void *bytes, size_t size) {
+    const ThorGuestWriteRange ranges[] = {
+        {DIRECT + 32, 16}, {ALIAS + 52, 8}, {DIRECT + PAGE - 4, 8}, {FLEX + 16, 4},
+    };
+    assert(size == 36);
+    const int result = thor_memory_checkpoint_write_with_overlay(context, BUDGET, ranges, 4, bytes, size);
+    assert(guest_word(DIRECT + 32) == 0 && guest_word(ALIAS + 52) == 0);
+    assert(guest_word(DIRECT + PAGE) == 0 && guest_word(FLEX + 16) == 0);
+    return result;
+}
+
+static void capture_guest_memory(FILE *output, const Backend *gpu, int overlay) {
     const AllocateDirect allocate = (AllocateDirect)runtime_memory_resolve("sceKernelAllocateDirectMemory");
     const MapDirect map = (MapDirect)runtime_memory_resolve("sceKernelMapDirectMemory");
     const MapFlexible flex = (MapFlexible)runtime_memory_resolve("sceKernelMapFlexibleMemory");
@@ -362,19 +376,30 @@ static void capture_guest_memory(FILE *output, const Backend *gpu) {
         .gpu = &gpu->checkpoint, .fail_to_prepare = 1,
         .sources = {{buffer, 36, 0, 16}, {buffer, 36, 16, 8}, {buffer, 36, 24, 8}, {buffer, 36, 32, 4}},
     };
-    ThorVulkanBufferRange bad_source = {buffer, 36, 34, 4};
-    assert(thor_vulkan_checkpoint_collect_buffers(capture.gpu, &bad_source, 1, BUDGET,
-                                                 publish_memory, &capture) != 0);
-    assert(thor_vulkan_checkpoint_collect_buffers(capture.gpu, capture.sources, 4, 35,
-                                                 publish_memory, &capture) != 0);
-    assert(thor_memory_checkpoint_write_with_gpu(output, BUDGET, prepare_memory, release_memory, &capture) != 0);
-    assert(capture.prepares == 1 && !capture.releases && !capture.publications && !checkpoint_submits);
-    assert(ftell(output) == 0 && guest_word(DIRECT + 32) == 0);
-    capture.fail_to_prepare = 0;
-    assert(thor_memory_checkpoint_write_with_gpu(output, 64, prepare_memory, release_memory, &capture) != 0);
-    assert(ftell(output) == 0 && capture.prepares == 2 && capture.releases == 1 && capture.publications == 1);
-    assert(thor_memory_checkpoint_write_with_gpu(output, BUDGET, prepare_memory, release_memory, &capture) == 0);
-    assert(capture.prepares == 3 && capture.releases == 2 && capture.publications == 2 && checkpoint_submits == 2);
+    if (overlay) {
+        fail_checkpoint_submit = 1;
+        assert(thor_vulkan_checkpoint_collect_buffers(capture.gpu, capture.sources, 4, BUDGET,
+                                                     save_overlay, output) == -2);
+        assert(ftell(output) == 0 && checkpoint_submits == 1);
+        fail_checkpoint_submit = 0;
+        assert(thor_vulkan_checkpoint_collect_buffers(capture.gpu, capture.sources, 4, BUDGET,
+                                                     save_overlay, output) == 0);
+        assert(checkpoint_submits == 2);
+    } else {
+        ThorVulkanBufferRange bad_source = {buffer, 36, 34, 4};
+        assert(thor_vulkan_checkpoint_collect_buffers(capture.gpu, &bad_source, 1, BUDGET,
+                                                     publish_memory, &capture) != 0);
+        assert(thor_vulkan_checkpoint_collect_buffers(capture.gpu, capture.sources, 4, 35,
+                                                     publish_memory, &capture) != 0);
+        assert(thor_memory_checkpoint_write_with_gpu(output, BUDGET, prepare_memory, release_memory, &capture) != 0);
+        assert(capture.prepares == 1 && !capture.releases && !capture.publications && !checkpoint_submits);
+        assert(ftell(output) == 0 && guest_word(DIRECT + 32) == 0);
+        capture.fail_to_prepare = 0;
+        assert(thor_memory_checkpoint_write_with_gpu(output, 64, prepare_memory, release_memory, &capture) != 0);
+        assert(ftell(output) == 0 && capture.prepares == 2 && capture.releases == 1 && capture.publications == 1);
+        assert(thor_memory_checkpoint_write_with_gpu(output, BUDGET, prepare_memory, release_memory, &capture) == 0);
+        assert(capture.prepares == 3 && capture.releases == 2 && capture.publications == 2 && checkpoint_submits == 2);
+    }
 
     vkFreeCommandBuffers(device, gpu->pool, 1, &command);
     vkDestroyBuffer(device, buffer, NULL);
@@ -388,18 +413,18 @@ static void destroy_vulkan(const Backend *gpu) {
 }
 
 int main(int argc, char **argv) {
-    if (argc == 3 && !strcmp(argv[1], "memory-restore")) {
+    if (argc == 3 && (!strcmp(argv[1], "memory-restore") || !strcmp(argv[1], "overlay-restore"))) {
         FILE *input = fopen(argv[2], "rb");
         assert(input && thor_memory_checkpoint_restore(input, BUDGET) == 0);
         assert(fclose(input) == 0);
-        check_guest_pattern();
+        check_guest_pattern(!strcmp(argv[1], "overlay-restore"));
         return 0;
     }
-    if (argc == 3 && !strcmp(argv[1], "memory-capture")) {
+    if (argc == 3 && (!strcmp(argv[1], "memory-capture") || !strcmp(argv[1], "overlay-capture"))) {
         const Backend gpu = init_vulkan();
         FILE *output = fopen(argv[2], "wb");
         assert(output);
-        capture_guest_memory(output, &gpu);
+        capture_guest_memory(output, &gpu, !strcmp(argv[1], "overlay-capture"));
         assert(fclose(output) == 0);
         destroy_vulkan(&gpu);
         return 0;

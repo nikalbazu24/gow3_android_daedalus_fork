@@ -6,6 +6,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "../gpu/gow3gpu.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -30,10 +32,13 @@ int thor_memory_checkpoint_write_with_gpu(FILE *output, uint64_t byte_budget,
                                          int (*prepare)(void *), void (*release)(void *),
                                          void *context);
 
-typedef struct {
-    uintptr_t address;
-    size_t size;
-} ThorGuestWriteRange;
+/* Write an already quiesced memory image using packed GPU bytes in the file
+ * only. Reject missing backing or physically overlapping writes before writing
+ * the index. An empty batch takes the quiesced CPU view of guest memory.
+ */
+int thor_memory_checkpoint_write_with_overlay(FILE *output, uint64_t byte_budget,
+                                             const ThorGuestWriteRange *ranges, size_t count,
+                                             const void *bytes, size_t byte_count);
 
 /* Apply GPU readback bytes in submission order. The data contains packed
  * ranges. Reject the whole batch if any destination lacks managed backing.

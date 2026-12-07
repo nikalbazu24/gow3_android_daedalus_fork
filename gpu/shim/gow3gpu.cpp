@@ -58,6 +58,8 @@ namespace Libraries::AvPlayer { void RegisterLib(Core::Loader::SymbolsResolver* 
 namespace Libraries::VideoOut {
 void RegisterLib(Core::Loader::SymbolsResolver* sym);
 int CaptureCheckpoint(int (*capture)(void*), void* context, uint32_t timeout_ms);
+int CaptureCheckpointBuffers(ThorCheckpointBufferSink capture, void* context, uint32_t timeout_ms,
+                             uint64_t byte_budget);
 }
 namespace Libraries::Kernel { void RegisterEventQueue(Core::Loader::SymbolsResolver* sym); }
 
@@ -292,6 +294,11 @@ extern "C" void gow3gpu_register_kernel(void) {
 extern "C" int gow3gpu_capture_at_checkpoint(int (*capture)(void*), void* context,
                                              uint32_t admission_timeout_ms) {
     return Libraries::VideoOut::CaptureCheckpoint(capture, context, admission_timeout_ms);
+}
+
+extern "C" int gow3gpu_capture_checkpoint_buffers(ThorCheckpointBufferSink capture, void* context,
+                                                  uint32_t admission_timeout_ms, uint64_t byte_budget) {
+    return Libraries::VideoOut::CaptureCheckpointBuffers(capture, context, admission_timeout_ms, byte_budget);
 }
 
 extern "C" uintptr_t gow3gpu_resolve(const char* scoped_nid) {

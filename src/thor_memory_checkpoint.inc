@@ -144,33 +144,114 @@ static int checkpoint_read_index(FILE *input, CheckpointLayout *layout, uint64_t
     return layout->direct_bytes + layout->flex_bytes == header[4] ? 0 : -1;
 }
 
-typedef size_t (*CheckpointTransfer)(void *, size_t, size_t, FILE *);
+typedef struct {
+    uint64_t start, end;
+    const unsigned char *bytes;
+} CheckpointOverlay;
 
-static size_t checkpoint_fwrite(void *buffer, size_t length, size_t count, FILE *stream) {
-    return fwrite(buffer, length, count, stream);
+typedef struct {
+    const ThorGuestWriteRange *ranges;
+    size_t count;
+    const unsigned char *bytes;
+    size_t length;
+} CheckpointGpuWrites;
+
+typedef struct {
+    CheckpointOverlay *parts;
+    size_t count;
+} CheckpointPayload;
+
+static int checkpoint_overlay_order(const void *left, const void *right) {
+    const uint64_t a = ((const CheckpointOverlay *)left)->start;
+    const uint64_t b = ((const CheckpointOverlay *)right)->start;
+    return (a > b) - (a < b);
 }
 
-static int checkpoint_transfer(FILE *stream, const CheckpointLayout *layout, unsigned char *backing,
-                               CheckpointTransfer transfer) {
+static int checkpoint_plan_overlay(const CheckpointGpuWrites *writes, CheckpointPayload *payload) {
+    if (!writes || (!writes->count && !writes->length)) return 0;
+    if (!writes->ranges || !writes->bytes || !writes->count || writes->count > CHECKPOINT_VMA_LIMIT)
+        return -1;
+    // Disjoint writes can split once per touched VMA boundary.
+    const size_t capacity = writes->count + vma_count;
+    payload->parts = calloc(capacity, sizeof(*payload->parts));
+    if (!payload->parts) return -1;
+
+    size_t offset = 0;
+    for (size_t n = 0; n < writes->count; ++n) {
+        const ThorGuestWriteRange range = writes->ranges[n];
+        if (!range.size || range.size > writes->length - offset || range.address < USER_MIN ||
+            range.address >= USER_MAX || range.size > USER_MAX - range.address) return -1;
+        const uintptr_t end = range.address + range.size;
+        for (uintptr_t at = range.address; at < end;) {
+            const size_t index = vma_index(at);
+            if (index == vma_count || vmas[index].start > at || vmas[index].kind == KIND_RESERVED ||
+                payload->count == capacity) return -1;
+            const Vma v = vmas[index];
+            const size_t size = (v.end < end ? v.end : end) - at;
+            const uint64_t physical = v.phys + (at - v.start);
+            payload->parts[payload->count++] = (CheckpointOverlay){physical, physical + size,
+                                                                  writes->bytes + offset};
+            at += size;
+            offset += size;
+        }
+    }
+    if (offset != writes->length) return -1;
+    qsort(payload->parts, payload->count, sizeof(*payload->parts), checkpoint_overlay_order);
+    for (size_t i = 1; i < payload->count; ++i) {
+        if (payload->parts[i - 1].end > payload->parts[i].start) return -1;
+    }
+    return 0;
+}
+
+static int checkpoint_write_payload(FILE *stream, uint64_t at, size_t length, void *opaque) {
+    const CheckpointPayload *payload = opaque;
+    const uint64_t end = at + length;
+    size_t lo = 0, hi = payload->count;
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+        if (payload->parts[mid].end <= at) lo = mid + 1;
+        else hi = mid;
+    }
+    for (size_t i = lo; at < end && i < payload->count && payload->parts[i].start < end; ++i) {
+        const CheckpointOverlay part = payload->parts[i];
+        if (at < part.start) {
+            if (fwrite(backing_base + at, part.start - at, 1, stream) != 1) return -1;
+            at = part.start;
+        }
+        const uint64_t stop = part.end < end ? part.end : end;
+        if (fwrite(part.bytes + (at - part.start), stop - at, 1, stream) != 1) return -1;
+        at = stop;
+    }
+    return at == end || fwrite(backing_base + at, end - at, 1, stream) == 1 ? 0 : -1;
+}
+
+static int checkpoint_read_payload(FILE *stream, uint64_t start, size_t length, void *opaque) {
+    unsigned char *backing = opaque;
+    return fread(backing + start, length, 1, stream) == 1 ? 0 : -1;
+}
+
+static int checkpoint_transfer(FILE *stream, const CheckpointLayout *layout, void *context,
+                               int (*transfer)(FILE *, uint64_t, size_t, void *)) {
     for (size_t i = 0; i < layout->block_count; ++i) {
         Block block = layout->blocks[i];
-        if (transfer(backing + block.start, (size_t)block.size, 1, stream) != 1) return -1;
+        if (transfer(stream, block.start, (size_t)block.size, context)) return -1;
     }
     for (size_t i = 0; i < layout->region_count; ++i) {
         Vma v = layout->regions[i];
-        if (v.kind == KIND_FLEXIBLE && transfer(backing + v.phys, v.end - v.start, 1, stream) != 1) {
+        if (v.kind == KIND_FLEXIBLE && transfer(stream, v.phys, v.end - v.start, context)) {
             return -1;
         }
     }
     return 0;
 }
 
-static int checkpoint_write_managed(FILE *output, uint64_t budget, int gpu_prepared) {
+static int checkpoint_write_managed(FILE *output, uint64_t budget, const CheckpointGpuWrites *gpu) {
     if (!output || exclusive_depth) return -1;
     CheckpointLayout layout = {0};
+    CheckpointPayload payload = {0};
     write_lock();
     int result = -1;
-    if ((!gpu_prepared && (hook_map || hook_unmap || hook_invalidate)) ||
+    if ((!gpu && (hook_map || hook_unmap || hook_invalidate)) ||
         pending_count || vma_count > CHECKPOINT_VMA_LIMIT) {
         goto done;
     }
@@ -179,25 +260,34 @@ static int checkpoint_write_managed(FILE *output, uint64_t budget, int gpu_prepa
     for (size_t i = 0; i < LIMIT; ++i) {
         if (blocks[i].used) layout.blocks[layout.block_count++] = blocks[i];
     }
-    result = checkpoint_validate(&layout, budget) || checkpoint_write_index(output, &layout) ||
-             checkpoint_transfer(output, &layout, backing_base, checkpoint_fwrite) || fflush(output)
+    result = checkpoint_validate(&layout, budget) || checkpoint_plan_overlay(gpu, &payload) ||
+             checkpoint_write_index(output, &layout) ||
+             checkpoint_transfer(output, &layout, &payload, checkpoint_write_payload) || fflush(output)
                  ? -1 : 0;
 done:
+    free(payload.parts);
     write_unlock();
     return result;
 }
 
 int thor_memory_checkpoint_write(FILE *output, uint64_t budget) {
-    return checkpoint_write_managed(output, budget, 0);
+    return checkpoint_write_managed(output, budget, NULL);
 }
 
 int thor_memory_checkpoint_write_with_gpu(FILE *output, uint64_t budget,
                                          int (*prepare)(void *), void (*release)(void *),
                                          void *context) {
     if (!output || exclusive_depth || !prepare || !release || prepare(context)) return -1;
-    int result = checkpoint_write_managed(output, budget, 1);
+    int result = checkpoint_write_managed(output, budget, &(CheckpointGpuWrites){0});
     release(context);
     return result;
+}
+
+int thor_memory_checkpoint_write_with_overlay(FILE *output, uint64_t budget,
+                                             const ThorGuestWriteRange *ranges, size_t count,
+                                             const void *bytes, size_t byte_count) {
+    const CheckpointGpuWrites writes = {ranges, count, bytes, byte_count};
+    return checkpoint_write_managed(output, budget, &writes);
 }
 
 static int checkpoint_gpu_range_has_backing(ThorGuestWriteRange range) {
@@ -258,7 +348,7 @@ int thor_memory_checkpoint_restore(FILE *input, uint64_t budget) {
     fd = memfd_create("thor-checkpoint-memory", MFD_CLOEXEC);
     if (fd < 0 || ftruncate(fd, (off_t)backing_size)) goto done;
     backing = mmap(NULL, backing_size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_NORESERVE, fd, 0);
-    if (backing == MAP_FAILED || checkpoint_transfer(input, &layout, backing, fread) ||
+    if (backing == MAP_FAILED || checkpoint_transfer(input, &layout, backing, checkpoint_read_payload) ||
         fgetc(input) != EOF || ferror(input)) goto done;
 
     for (; installed < layout.region_count; ++installed) {

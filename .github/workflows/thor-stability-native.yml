@@ -3,6 +3,7 @@ on:
   push:
     branches: [thor/stability-quicksave, thor/pre-release-review]
     paths:
+      - 'gpu/CMakeLists.txt'
       - 'gpu/shim/thor_command_arena.h'
       - 'gpu/shim/gow3_submission_queue.h'
       - 'gpu/gow3gpu.h'
@@ -19,11 +20,13 @@ on:
       - 'gpu/shadps4/video_core/texture_cache/texture_cache.h'
       - 'gpu/shim/thor_gpu_checkpoint_request.h'
       - 'gpu/shim/thor_presentation_checkpoint.h'
+      - 'gpu/shim/thor_vulkan_checkpoint.*'
       - 'gpu/shadps4/video_core/amdgpu/liverpool.cpp'
       - 'gpu/shadps4/video_core/amdgpu/liverpool.h'
       - 'gpu/shadps4/core/libraries/gnmdriver/gnmdriver.cpp'
       - 'gpu/shadps4/video_core/buffer_cache/buffer.cpp'
       - 'gpu/shadps4/video_core/buffer_cache/buffer.h'
+      - 'gpu/shadps4/video_core/buffer_cache/buffer_cache.*'
       - 'gpu/shadps4/video_core/buffer_cache/buffer_allocation_recovery.h'
       - 'gpu/shadps4/video_core/renderer_vulkan/vk_staging_buffer_pool.*'
       - 'gpu/shadps4/video_core/texture_cache/readback_queue.h'
@@ -31,6 +34,8 @@ on:
       - 'tests/test_thor_command_arena.cpp'
       - 'tests/test_thor_gpu_submission.cpp'
       - 'tests/test_thor_buffer_allocation_recovery.cpp'
+      - 'tests/test_thor_vulkan_checkpoint.*'
+      - 'src/thor_memory_checkpoint.*'
       - 'tests/test_readback_queue.cpp'
       - 'ci/setup-deps.sh'
       - '.github/workflows/thor-stability-native.yml'
@@ -43,7 +48,7 @@ concurrency:
 jobs:
   host:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Exercise stable copies with address, undefined and leak checks
@@ -58,6 +63,15 @@ jobs:
             "out/thor-stability-tests/$test_name"
             echo "$test_name passed" | tee -a out/thor-stability-tests/result.txt
           done
+      - name: Exercise Vulkan checkpoint capture and restoration on lavapipe
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          test -f "$VK_DRIVER_FILES"
+          THOR_VULKAN_HEADERS=/usr/include THOR_VULKAN_VALIDATION=1 PYTHONPATH=tests \
+            python3 -m unittest test_thor_vulkan_checkpoint -v 2>&1 | tee -a out/thor-stability-tests/result.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Thor-command-arena-tests
@@ -141,6 +155,7 @@ jobs:
         run: |
           set -euo pipefail
           declare -A original=(
+            [gpu/CMakeLists.txt]=6f0f1ad635fe90e2f6516af437ddea88897757ec
             [gpu/gow3gpu.h]=22d545424a02138eba29a41985ea9a52038b8766
             [gpu/shim/gow3gpu.cpp]=68c659c0e72e7b5e0a7a13d9f62f5551f284889c
             [gpu/shadps4/core/libraries/videoout/driver.cpp]=3c15290f762cebe44edd0c61e7ce69eee2d314c6
@@ -158,6 +173,8 @@ jobs:
             [gpu/shadps4/core/libraries/gnmdriver/gnmdriver.cpp]=65087ec8827f529b8ae77e14a846e5c8c4cb2ad6
             [gpu/shadps4/video_core/buffer_cache/buffer.cpp]=4babd817496d4c729b42cd97b267c9b1a540d8ed
             [gpu/shadps4/video_core/buffer_cache/buffer.h]=9a479192f23c91b815a9ec05502e101106fc96d9
+            [gpu/shadps4/video_core/buffer_cache/buffer_cache.cpp]=43982333792d7dc6390aa491242660380e90833c
+            [gpu/shadps4/video_core/buffer_cache/buffer_cache.h]=c46b216101870ecf272bae9148d66f89f15f4e71
             [gpu/shadps4/video_core/renderer_vulkan/vk_staging_buffer_pool.cpp]=186496d42111e2755e9dd2c81342a9637b86b58f
             [gpu/shadps4/video_core/renderer_vulkan/vk_staging_buffer_pool.h]=51b32e0fda8131d75c1784768a33c3b89f451c56
             [gpu/shadps4/video_core/texture_cache/readback_queue.h]=72b6d6ed73b003527c5365d0de4293ab05c405e8
@@ -170,6 +187,7 @@ jobs:
           git -C ub2 diff -- "${!original[@]}" > out/thor-stability/native-stability.patch
           for file in gpu/shim/thor_command_arena.h gpu/shim/gow3_submission_queue.h \
               gpu/shim/thor_gpu_checkpoint_request.h gpu/shim/thor_presentation_checkpoint.h \
+              gpu/shim/thor_vulkan_checkpoint.c gpu/shim/thor_vulkan_checkpoint.h \
               gpu/shadps4/video_core/buffer_cache/buffer_allocation_recovery.h; do
             test ! -e "ub2/$file"
             cp "$file" "ub2/$file"
@@ -192,6 +210,7 @@ jobs:
           "$GOW3_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" --dyn-syms --wide \
             out/thor-stability/libgow3gpu.so > out/thor-stability/candidate-exports.txt
           grep -Eq '[[:space:]]gow3gpu_capture_at_checkpoint$' out/thor-stability/candidate-exports.txt
+          grep -Eq '[[:space:]]gow3gpu_capture_checkpoint_buffers$' out/thor-stability/candidate-exports.txt
           python - <<'PY' | tee out/thor-stability/candidate-abi.txt
           import os, sys
           from pathlib import Path
@@ -203,7 +222,7 @@ jobs:
           git rev-parse HEAD > out/thor-stability/commit.txt
           git -C ub2 rev-parse HEAD > out/thor-stability/upstream-source.txt
           echo 'Experimental candidate, not hardware validated. No APK produced.' > out/thor-stability/status.txt
-          (cd out/thor-stability && sha256sum *.so native-stability.patch *.h > SHA256SUMS)
+          (cd out/thor-stability && sha256sum *.so native-stability.patch *.h thor_vulkan_checkpoint.c > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: Thor-command-copy-candidate

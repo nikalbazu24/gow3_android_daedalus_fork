@@ -2,6 +2,11 @@
 
 ## Guardado rápido nativo en desarrollo
 
+- La ruta de captura del renderer puede leer búferes Vulkan pendientes de
+  escritura bajo la pausa de VideoOut. La captura de RAM incorpora esos
+  datos al archivo y conserva los valores de la sesión activa. Las pruebas
+  de memoria en escritorio y ARM64 emulado verifican la carga en otro
+  proceso, los rangos partidos y el rechazo de direcciones superpuestas.
 - El renderer tiene un punto de captura que coordina el procesador de comandos,
   el vblank y la presentación antes de leer la memoria del juego. Las pruebas
   de escritorio y ARM64 emulado comprueban que una solicitud vencida se

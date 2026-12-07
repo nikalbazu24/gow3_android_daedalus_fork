@@ -29,6 +29,7 @@ extern "C" int runtime_memory_static_validate(uint64_t, uint64_t, uint64_t);
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/ub2_qcom_gpu_policy.h"
 #include "video_core/texture_cache/texture_cache.h"
+#include "thor_vulkan_checkpoint.h"
 
 #include <vk_mem_alloc.h>
 
@@ -690,6 +691,69 @@ bool BufferCache::IsRegionGpuModified(VAddr addr, size_t size) {
 
 void BufferCache::ProcessFaultBuffer() {
     fault_manager->ProcessFaultBuffer();
+}
+
+int BufferCache::CaptureCheckpointBuffers(ThorCheckpointBufferSink capture, void* context,
+                                          u64 budget) {
+    std::vector<ThorVulkanBufferRange> sources;
+    std::vector<ThorGuestWriteRange> destinations;
+    u64 bytes = 0;
+    bool invalid = false;
+    gpu_modified_ranges.ForEach([&](VAddr start, VAddr end) {
+        if (invalid) return;
+        if (start >= end || end > (u64{1} << ADDRESS_SPACE_BITS) ||
+            !resident_ranges.Contains(start >> block_shift, ((end - 1) >> block_shift) + 1)) {
+            invalid = true;
+            return;
+        }
+        // The cache's byte intervals cannot recover ordering when a CPU
+        // writer and an arena both own stale versions of the same page.
+        VAddr tracked = start;
+        memory_tracker->ForEachDownloadRange<false>(start, end - start, [&](VAddr addr, u64 size) {
+            if (addr <= tracked) tracked = std::max(tracked, std::min(end, addr + size));
+        });
+        if (tracked != end || memory_tracker->IsRegionCpuModified(start, end - start)) {
+            invalid = true;
+            return;
+        }
+        for (VAddr at = start; at < end;) {
+            const Buffer* arena = address_space[at >> arena_page_bits];
+            if (!arena || at < arena->cpu_addr || at - arena->cpu_addr >= arena->size_bytes) {
+                invalid = true;
+                return;
+            }
+            const u64 offset = at - arena->cpu_addr;
+            const u64 size = std::min(end - at, arena->size_bytes - offset);
+            if (((offset | size) & 3) || size > budget - bytes ||
+                sources.size() == THOR_VK_BUFFER_RANGES_MAX) {
+                invalid = true;
+                return;
+            }
+            sources.push_back({static_cast<VkBuffer>(arena->Handle()), arena->size_bytes, offset, size});
+            destinations.push_back({at, size});
+            bytes += size;
+            at += size;
+        }
+    });
+    if (invalid) return -1;
+    if (sources.empty()) return capture(context, nullptr, 0, nullptr, 0);
+    const ThorVulkanContext vulkan = {
+        .device = static_cast<VkDevice>(instance.GetDevice()),
+        .queue = static_cast<VkQueue>(instance.GetGraphicsQueue()),
+        .queue_family = instance.GetGraphicsQueueFamilyIndex(),
+        .memory = static_cast<const VkPhysicalDeviceMemoryProperties&>(instance.GetMemoryProperties()),
+        .load = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr,
+    };
+    struct Delivery {
+        ThorCheckpointBufferSink sink;
+        void* context;
+        const std::vector<ThorGuestWriteRange>& ranges;
+    } delivery{capture, context, destinations};
+    return thor_vulkan_checkpoint_collect_buffers(&vulkan, sources.data(), sources.size(), budget,
+        [](void* opaque, const void* data, size_t size) {
+            const auto& target = *static_cast<Delivery*>(opaque);
+            return target.sink(target.context, target.ranges.data(), target.ranges.size(), data, size);
+        }, &delivery);
 }
 
 void BufferCache::SynchronizeDmaBuffers() {

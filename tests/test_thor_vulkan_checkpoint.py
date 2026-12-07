@@ -45,6 +45,8 @@ class ThorVulkanCheckpointTests(unittest.TestCase):
             if os.environ.get("THOR_VULKAN_VALIDATION"):
                 self.assertIn("Vulkan synchronization validation enabled", device)
             self.checked(binary, "memory-restore", saved)
+            self.checked(binary, "overlay-capture", saved)
+            self.checked(binary, "overlay-restore", saved)
 
     def test_new_process_uses_restored_images_on_vulkan(self):
         with tempfile.TemporaryDirectory() as directory:

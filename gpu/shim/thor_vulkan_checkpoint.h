@@ -56,12 +56,14 @@ typedef struct {
     VkDeviceSize size;
 } ThorVulkanBufferRange;
 
+enum { THOR_VK_BUFFER_RANGES_MAX = 4096 };
+
 /* Read back transfer-source buffers in order from the checkpoint queue.
  * Offsets and lengths are multiples of four. The caller owns the queue and
  * keeps other queues from accessing these buffers for the transfer. The
  * callback sees packed bytes after GPU completion and host cache invalidation
- * and must consume them before returning. A Vulkan error after submission
- * requires discarding the session, as with image capture.
+ * and must consume them before returning. Returns -2 if submitting or waiting
+ * for the submitted copy fails. Rebuild the renderer session in that case.
  */
 int thor_vulkan_checkpoint_collect_buffers(const ThorVulkanContext *context,
                                            const ThorVulkanBufferRange *ranges, size_t count,

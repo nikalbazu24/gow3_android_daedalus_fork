@@ -34,6 +34,9 @@ int32_t *runtime_errno(void) {
 
 extern int runtime_memory_write_backing(uintptr_t address, const void *data, uint64_t size);
 extern int runtime_memory_region(uintptr_t address, uintptr_t *start, uintptr_t *end, int *mapped);
+extern void runtime_memory_set_gpu_hooks(void (*map)(uintptr_t, uint64_t),
+                                         void (*unmap)(uintptr_t, uint64_t),
+                                         void (*invalidate)(uintptr_t, uint64_t));
 
 typedef int32_t (ABI *AllocateDirect)(int64_t, int64_t, uint64_t, uint64_t, int, int64_t *);
 typedef int32_t (ABI *MapDirect)(void **, uint64_t, int, int, int64_t, uint64_t);
@@ -225,12 +228,70 @@ static void check_snapshot(FILE *input) {
     assert(!strcmp((const char *)(FLEX + 2 * PAGE), "flexible last page"));
 }
 
+static unsigned observed_mappings;
+
+static void observe_map(uintptr_t address, uint64_t size) {
+    assert(address && size);
+    ++observed_mappings;
+}
+
+static void make_overlay_snapshot(FILE *output) {
+    AllocateDirect allocate = (AllocateDirect)runtime_memory_resolve("sceKernelAllocateDirectMemory");
+    MapDirect map = (MapDirect)runtime_memory_resolve("sceKernelMapDirectMemory");
+    MapFlexible flex = (MapFlexible)runtime_memory_resolve("sceKernelMapFlexibleMemory");
+    int64_t first, second;
+    assert(allocate(0, 4 * PAGE, PAGE, PAGE, 2, &first) == 0);
+    assert(allocate(0, 4 * PAGE, PAGE, PAGE, 3, &second) == 0 && second == first + (int64_t)PAGE);
+    void *a = (void *)DIRECT, *b = (void *)(DIRECT + PAGE), *alias = (void *)ALIAS;
+    void *flex_a = (void *)FLEX, *flex_b = (void *)(FLEX + PAGE);
+    assert(map(&a, PAGE, 3, FIXED, first, PAGE) == 0);
+    assert(map(&b, PAGE, 1, FIXED, second, PAGE) == 0);
+    assert(map(&alias, PAGE, 1, FIXED, first, PAGE) == 0);
+    // Allocate the higher virtual flexible page first to reverse their
+    // physical order in the file and exercise splitting at both boundaries.
+    assert(flex(&flex_b, PAGE, 3, FIXED) == 0);
+    assert(flex(&flex_a, PAGE, 3, FIXED) == 0);
+    memcpy((char *)a + 4, "keep", 4);
+    runtime_memory_set_gpu_hooks(observe_map, NULL, NULL);
+    assert(observed_mappings == 5);
+    assert(thor_memory_checkpoint_write(output, BUDGET) != 0);
+
+    const ThorGuestWriteRange aliased[] = {{DIRECT + 4, 4}, {ALIAS + 4, 4}};
+    const ThorGuestWriteRange hole[] = {{ALIAS + 4, 4}, {DIRECT + 2 * PAGE - 2, 4}};
+    assert(thor_memory_checkpoint_write_with_overlay(output, BUDGET, aliased, 2, "12345678", 8) != 0);
+    assert(thor_memory_checkpoint_write_with_overlay(output, BUDGET, hole, 2, "12345678", 8) != 0);
+    const ThorGuestWriteRange valid[] = {{FLEX + PAGE - 4, 8}, {ALIAS + 4, 4}, {DIRECT + PAGE - 4, 8}};
+    const char bytes[] = "abcdefghabcd12345678";
+    assert(thor_memory_checkpoint_write_with_overlay(output, BUDGET, valid, 3, bytes, 19) != 0);
+    assert(thor_memory_checkpoint_write_with_overlay(output, PAGE, valid, 3, bytes, 20) != 0);
+    assert(ftell(output) == 0 && !memcmp((const char *)DIRECT + 4, "keep", 4));
+    assert(thor_memory_checkpoint_write_with_overlay(output, BUDGET, valid, 3, bytes, 20) == 0);
+    assert(!memcmp((const char *)DIRECT + 4, "keep", 4));
+    assert(!memcmp((const char *)ALIAS + 4, "keep", 4));
+    assert(!memcmp((const char *)(FLEX + PAGE - 4), "\0\0\0\0\0\0\0\0", 8));
+    assert(!memcmp((const char *)(DIRECT + PAGE - 4), "\0\0\0\0\0\0\0\0", 8));
+}
+
+static void check_overlay_snapshot(FILE *input) {
+    assert(thor_memory_checkpoint_restore(input, BUDGET) == 0);
+    assert(!memcmp((const char *)(FLEX + PAGE - 4), "abcdefgh", 8));
+    assert(!memcmp((const char *)(DIRECT + PAGE - 4), "12345678", 8));
+    assert(!memcmp((const char *)(DIRECT + 4), "abcd", 4));
+    assert(!memcmp((const char *)(ALIAS + 4), "abcd", 4));
+    assert(((const char *)(DIRECT + PAGE))[4] == 0);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3 || argc == 4);
     int capturing = !strcmp(argv[1], "capture");
-    FILE *stream = fopen(argv[2], capturing ? "wb" : "rb");
+    const bool overlay = !strcmp(argv[1], "capture-overlay");
+    FILE *stream = fopen(argv[2], capturing || overlay ? "wb" : "rb");
     assert(stream);
-    if (capturing) {
+    if (overlay) {
+        make_overlay_snapshot(stream);
+    } else if (!strcmp(argv[1], "restore-overlay")) {
+        check_overlay_snapshot(stream);
+    } else if (capturing) {
         reject_departed_member();
         make_snapshot(stream);
     } else if (!strcmp(argv[1], "reject")) {

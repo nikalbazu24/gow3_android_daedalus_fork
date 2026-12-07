@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "../../../gow3gpu.h"
 #include "gow3_copy.h"
 #include "video_core/buffer_cache/copy_ranges.h"
 #include "video_core/buffer_cache/ub2_static_range.h"
@@ -119,6 +120,10 @@ public:
 
     /// Synchronizes all buffers needed for DMA.
     void SynchronizeDmaBuffers();
+
+    /// Read the dirty arenas while the renderer is quiesced. Leave the live
+    /// cache, guest bytes, and page tracking intact for the continuing game.
+    int CaptureCheckpointBuffers(ThorCheckpointBufferSink capture, void* context, u64 budget);
 
     /// Commits pending sparse buffer memory binds. Must be called before every scheduler submit.
     void SubmitPendingArenaBinds(Vulkan::SubmitInfo& info);

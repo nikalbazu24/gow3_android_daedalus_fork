@@ -12,6 +12,7 @@
 #include "core/libraries/videoout/videoout_error.h"
 #include "core/platform.h"
 #include "video_core/renderer_vulkan/vk_presenter.h"
+#include "video_core/renderer_vulkan/vk_rasterizer.h"
 
 extern std::unique_ptr<Vulkan::Presenter> presenter;
 
@@ -21,6 +22,21 @@ static std::unique_ptr<VideoOutDriver> driver;
 
 int CaptureCheckpoint(int (*capture)(void*), void* context, u32 timeout_ms) {
     return driver ? driver->CaptureCheckpoint(capture, context, timeout_ms) : -1;
+}
+
+int CaptureCheckpointBuffers(ThorCheckpointBufferSink capture, void* context, u32 timeout_ms,
+                             u64 byte_budget) {
+    if (!driver || !capture) return -1;
+    struct Request {
+        ThorCheckpointBufferSink capture;
+        void* context;
+        u64 budget;
+    } request{capture, context, byte_budget};
+    return driver->CaptureCheckpoint([](void* opaque) {
+        const auto& request = *static_cast<Request*>(opaque);
+        return presenter->GetRasterizer().GetBufferCache().CaptureCheckpointBuffers(
+            request.capture, request.context, request.budget);
+    }, &request, timeout_ms);
 }
 
 void PS4_SYSV_ABI sceVideoOutSetBufferAttribute(BufferAttribute* attribute, PixelFormat pixelFormat,
