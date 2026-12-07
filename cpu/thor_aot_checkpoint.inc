@@ -39,7 +39,8 @@ bool CheckpointPointValid(const ThorAotCheckpointPoint& point) {
     return E.base && point.stack_base && point.stack_base < GuestAddressLimit &&
            point.stack_size >= 4096 && point.stack_size <= GuestAddressLimit - point.stack_base &&
            (point.stack_base % 16 == 0) && (point.stack_size % 16 == 0) &&
-           point.tls_base < GuestAddressLimit && point.resume_pc - E.base < E.size;
+           point.tls_base < GuestAddressLimit &&
+           (!point.resume_pc || point.resume_pc - E.base < E.size);
 }
 
 bool CheckpointUnitAvailable(uintptr_t pc) {
@@ -62,7 +63,8 @@ bool CheckpointUnitAvailable(uintptr_t pc) {
     FIELD(private_gdt)
 
 template <typename Transfer, typename State>
-bool CheckpointFields(Transfer transfer, const ThorAotCheckpointPoint& point, State& state) {
+bool CheckpointFields(Transfer transfer, const ThorAotCheckpointPoint& point, State& state,
+                      uintptr_t& resume_pc) {
     static_assert(sizeof(uintptr_t) == 8 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__);
     static_assert(sizeof(GuestState::gdt_segment) == 8);
     char magic[sizeof(CpuCheckpointMagic)];
@@ -70,14 +72,16 @@ bool CheckpointFields(Transfer transfer, const ThorAotCheckpointPoint& point, St
     uint8_t identity[sizeof(point.session_identity)];
     std::memcpy(identity, point.session_identity, sizeof(identity));
     const uint64_t layout[] = {E.base, E.size, Sentinel(), point.stack_base, point.stack_size,
-                               point.tls_base, point.resume_pc};
+                               point.tls_base};
     uint64_t saved_layout[sizeof(layout) / sizeof(layout[0])];
     std::memcpy(saved_layout, layout, sizeof(layout));
     if (!transfer(magic, sizeof(magic)) || std::memcmp(magic, CpuCheckpointMagic, sizeof(magic)) ||
         !transfer(identity, sizeof(identity)) ||
         std::memcmp(identity, point.session_identity, sizeof(identity)) ||
         !transfer(saved_layout, sizeof(saved_layout)) ||
-        std::memcmp(saved_layout, layout, sizeof(layout))) return false;
+        std::memcmp(saved_layout, layout, sizeof(layout)) ||
+        !transfer(&resume_pc, sizeof(resume_pc)) ||
+        (point.resume_pc && resume_pc != point.resume_pc)) return false;
 #define THOR_AOT_TRANSFER(name) if (!transfer(&state.name, sizeof(state.name))) return false;
     THOR_AOT_CPU_FIELDS(THOR_AOT_TRANSFER)
 #undef THOR_AOT_TRANSFER
@@ -85,12 +89,13 @@ bool CheckpointFields(Transfer transfer, const ThorAotCheckpointPoint& point, St
 }
 #undef THOR_AOT_CPU_FIELDS
 
-bool CheckpointRegistersMatch(const ThorAotCheckpointPoint& point, const GuestState& state) {
+bool CheckpointRegistersMatch(const ThorAotCheckpointPoint& point, const GuestState& state,
+                              uintptr_t resume_pc) {
     const auto root = CheckpointRootSlot(point);
     const auto rsp = state.gregs[RSP];
     // Guest calls may allocate frames below the root slot. The host still
     // requires a single root invocation and a clean AOT unit at the saved PC.
-    if (state.rip != point.resume_pc || rsp < point.stack_base || rsp > root ||
+    if (state.rip != resume_pc || rsp < point.stack_base || rsp > root ||
         rsp % sizeof(uint64_t) != 0 ||
         state.gs_cached != point.tls_base || state.fs_cached != point.tls_base ||
         (state.mxcsr & ~0xffffu)) return false;
@@ -107,7 +112,8 @@ void CaptureAfterHostReturn(GuestState& state, void* fn, const Thread& thread) {
         state.InlineJITBlockHeader || state.DeferredSignalRefCount || state.L1Pointer ||
         state.L1Mask || state.callret_sp || state._pad1 ||
         state.segment_arrays[0] != state.private_gdt || state.segment_arrays[1] != state.private_gdt ||
-        !CheckpointRegistersMatch(capture->point, state) ||
+        !CheckpointRegistersMatch(capture->point, state,
+                                  capture->point.resume_pc ? capture->point.resume_pc : state.rip) ||
         !CheckpointUnitAvailable(state.rip)) return;
     const CpuView saved{state, static_cast<uint8_t>(bbr_get_rounding())};
     capture->result = capture->capture(saved, capture->context);
@@ -119,7 +125,8 @@ bool RunCheckpointGuest(CpuCapture& capture, uintptr_t entry, unsigned argc,
     if (!result || argc > 6 || (argc && !args) || cpu_capture ||
         (self && (self->depth || self->host_depth)) || !CheckpointPointValid(point)) return false;
     EnsureAotImagePrepared();
-    if (!capture.import || !CheckpointUnitAvailable(entry) || !CheckpointUnitAvailable(point.resume_pc))
+    if (!capture.import || !CheckpointUnitAvailable(entry) ||
+        (point.resume_pc && !CheckpointUnitAvailable(point.resume_pc)))
         return false;
     guest_cpu_thread_stack(reinterpret_cast<void*>(point.stack_base + point.stack_size), point.stack_size);
     guest_cpu_set_gs(reinterpret_cast<void*>(point.tls_base));
@@ -133,18 +140,21 @@ bool WriteCpuRecord(FILE* cpu, const ThorAotCheckpointPoint& point, const CpuVie
     auto write = [cpu](const void* data, size_t size) {
         return std::fwrite(data, 1, size, cpu) == size;
     };
-    return CheckpointFields(write, point, saved.state) && write(&saved.rounding, sizeof(saved.rounding));
+    auto resume_pc = static_cast<uintptr_t>(saved.state.rip);
+    return CheckpointFields(write, point, saved.state, resume_pc) &&
+           write(&saved.rounding, sizeof(saved.rounding));
 }
 
 bool ReadCpuRecord(FILE* cpu, const ThorAotCheckpointPoint& point, SavedCpu& saved) {
     if (!CheckpointPointValid(point)) return false;
     EnsureAotImagePrepared();
-    if (!CheckpointUnitAvailable(point.resume_pc)) return false;
     auto read = [cpu](void* data, size_t size) {
         return std::fread(data, 1, size, cpu) == size;
     };
-    return CheckpointFields(read, point, saved.state) && read(&saved.rounding, sizeof(saved.rounding)) &&
-           saved.rounding <= 3 && CheckpointRegistersMatch(point, saved.state);
+    uintptr_t resume_pc = 0;
+    return CheckpointFields(read, point, saved.state, resume_pc) &&
+           read(&saved.rounding, sizeof(saved.rounding)) && saved.rounding <= 3 &&
+           CheckpointUnitAvailable(resume_pc) && CheckpointRegistersMatch(point, saved.state, resume_pc);
 }
 
 bool EndOfCpuStream(FILE* cpu) {

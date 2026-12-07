@@ -20,6 +20,8 @@ typedef struct ThorAotCheckpointPoint {
     uintptr_t stack_base;
     size_t stack_size;
     uintptr_t tls_base;
+    /* Zero accepts the return PC from the nominated import when it starts
+     * a clean AOT unit. Restore validates the selected PC from the record. */
     uintptr_t resume_pc;
     uint8_t session_identity[32];
 } ThorAotCheckpointPoint;

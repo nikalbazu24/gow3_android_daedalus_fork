@@ -112,7 +112,9 @@ generada por el donante anterior y prepara una copia de laboratorio. La captura
 se hace después de retornar de un import designado y exige un punto de entrada
 de unidad limpio, una invocación raíz y la misma distribución de imagen, pila,
 TLS y stubs. La pila puede conservar marcos de llamadas invitadas debajo de
-la ranura de retorno raíz. `THORCPU1` conserva registros x86, SIMD, x87 y segmentación. En el nuevo
+la ranura de retorno raíz, y el cargador experimental guarda los argumentos
+de arranque del hilo principal en esa misma pila. `THORCPU1` conserva
+registros x86, SIMD, x87 y segmentación. En el nuevo
 proceso se reconstruyen los punteros internos a la GDT y se restablece el
 redondeo de la CPU durante la reanudación. El llamador provee las asignaciones
 en las mismas direcciones y publica los flujos de CPU y RAM juntos.
@@ -130,7 +132,10 @@ invocaciones raíz. El coordinador escribe los registros en el orden de sus
 pilas declaradas y guarda la RAM mientras cada hilo sigue aparcado. Si falta
 uno, se retira o vence la espera, la captura cancela la escritura. Durante la
 carga se validan todos los registros y se crean los hilos detrás de una
-barrera antes de permitir que alguno ejecute. Las pruebas de Android ARM64
+barrera antes de permitir que alguno ejecute. El llamador puede dejar que
+cada hilo seleccione su dirección al volver del import designado. La carga
+comprueba que la dirección guardada coincida con el registro de instrucción
+y con el inicio de una unidad AOT válida. Las pruebas de Android ARM64
 cubren dos hilos en procesos separados, un fallo de escritura con reintento,
 un segundo registro corrupto y un fallo al crear el segundo hilo. La barrera
 se compila desde `thor_checkpoint_barrier.c` del árbol preparado.

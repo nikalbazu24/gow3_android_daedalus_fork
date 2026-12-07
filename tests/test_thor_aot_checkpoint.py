@@ -168,6 +168,15 @@ class ThorAotCheckpointTests(unittest.TestCase):
             # First CPU record in the bundle: layout contains the stack base
             # and size, and the x86 RSP is register four in the register file.
             record = 96 + 12
+            worker = record + len(saved)
+            main_resume = struct.unpack_from("<Q", complete, record + 88)[0]
+            worker_resume = struct.unpack_from("<Q", complete, worker + 88)[0]
+            self.assertEqual(worker_resume - main_resume, 32)
+            mismatched_pc = bytearray(complete)
+            struct.pack_into("<Q", mismatched_pc, worker + 104, main_resume)
+            mid_unit = bytearray(complete)
+            struct.pack_into("<Q", mid_unit, worker + 88, worker_resume + 1)
+            struct.pack_into("<Q", mid_unit, worker + 104, worker_resume + 1)
             stack_base, stack_size = struct.unpack_from("<QQ", complete, record + 64)
             root_slot = stack_base + stack_size - 256 - 8
             rsp_offset = record + 112 + 4 * 8
@@ -185,6 +194,8 @@ class ThorAotCheckpointTests(unittest.TestCase):
                 "wrong bundle identity": wrong_bundle_identity,
                 "missing assets section": missing_assets,
                 "invalid worker CPU record": broken_bundle_cpu,
+                "inconsistent continuation PC": mismatched_pc,
+                "continuation inside a unit": mid_unit,
                 **bad_stack,
             }.items():
                 with self.subTest(name=name):

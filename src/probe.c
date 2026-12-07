@@ -1210,13 +1210,26 @@ int main(int argc, char **argv) {
 #else
     /* Tell the guest CPU where this thread's guest stack is, then enter the image through the
      * boundary: it converts to the guest's convention and runs the JIT. */
+    void *entry_params = &params;
 #if defined(THOR_EXPERIMENTAL_THREAD_CHECKPOINT) && defined(__ANDROID__)
     if (!native_libc) runtime_thread_attach_main();
     if (thor_thread_checkpoint_set_main_stack(stack, MAIN_STACK-64, NULL, NULL))
         fail("cannot register guest main stack for checkpoints");
+    /* Keep both argc/argv and the path in the saved guest stack. The AOT root
+     * call reserves 256 bytes above its initial stack pointer. */
+    struct {
+        uint64_t argc;
+        const char *argv[2];
+        char executable[sizeof("/app0/eboot.bin")];
+    } *saved_args = (void *)(stack + MAIN_STACK - 64 - sizeof(*saved_args));
+    saved_args->argc = 1;
+    memcpy(saved_args->executable, "/app0/eboot.bin", sizeof(saved_args->executable));
+    saved_args->argv[0] = saved_args->executable;
+    saved_args->argv[1] = NULL;
+    entry_params = saved_args;
 #endif
     guest_cpu_thread_stack(stack+MAIN_STACK-64,MAIN_STACK-64);
-    const uint64_t entry_args[2]={(uint64_t)(uintptr_t)&params,guest_cpu_host_function((void *)guest_exit)};
+    const uint64_t entry_args[2]={(uint64_t)(uintptr_t)entry_params,guest_cpu_host_function((void *)guest_exit)};
     guest_cpu_call((uintptr_t)(image+entry),2,entry_args);
 #endif
 #endif

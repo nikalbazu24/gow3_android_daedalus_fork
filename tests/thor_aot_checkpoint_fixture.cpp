@@ -43,6 +43,7 @@ constexpr uintptr_t SessionEntry = Image + 80;
 constexpr uintptr_t SessionLoop = Image + 96;
 constexpr uintptr_t SessionResume = Image + 112;
 constexpr uintptr_t SessionReturn = Image + 128;
+constexpr uintptr_t SessionWorkerResume = Image + 144;
 constexpr uintptr_t SessionData = Stack + 0x1000000;
 constexpr size_t SessionFrameSize = 64;
 constexpr uint64_t Budget = 16 * Page;
@@ -68,7 +69,7 @@ std::array<ThorAotCheckpointPoint, GroupSize> session_points;
 std::array<void*, GroupSize> session_handles;
 std::atomic<ThorAotCheckpointGroup*> session_group{nullptr};
 uintptr_t session_yield_stub, session_join_stub, session_exit_stub;
-bool session_restoring, session_has_main, session_has_files;
+bool session_restoring, session_has_main, session_has_files, session_select_pc;
 
 uint64_t& Word(uintptr_t address) {
     return *reinterpret_cast<uint64_t*>(address);
@@ -220,10 +221,14 @@ uint64_t SessionJoin() {
     std::abort();
 }
 
+uintptr_t SessionContinuation(unsigned index) {
+    return session_select_pc && index == 1 ? SessionWorkerResume : SessionResume;
+}
+
 void SessionContinueUnit(GuestState* state) {
     const auto index = state->gregs[RBX];
     assert(index < GroupSize && state->gregs[R12] == RegisterValue + index &&
-           state->rip == SessionResume && state->gs_cached == session_points[index].tls_base);
+           state->rip == SessionContinuation(index) && state->gs_cached == session_points[index].tls_base);
     assert(Word(state->gs_cached + 16) == reinterpret_cast<uintptr_t>(session_handles[index]));
     assert(Word(state->gregs[RSP]) == StackValue + index);
     assert(state->gregs[RAX] == Word(SessionData + index * 8) && bbr_get_rounding() == index + 1);
@@ -249,7 +254,7 @@ void SessionLoopUnit(GuestState* state) {
     state->gregs[RDI] = state->gs_cached;
     state->gregs[RSI] = index;
     const uint64_t previous = bbr_push_rounding(index + 1);
-    CallImport(*state, session_yield_stub, SessionResume);
+    CallImport(*state, session_yield_stub, SessionContinuation(index));
     SessionContinueUnit(state);
     bbr_pop_rounding(previous);
 }
@@ -274,7 +279,8 @@ void SessionReturnUnit(GuestState* state) {
 struct Unit { uint64_t address; void (*function)(GuestState*); };
 Unit units[] = {{0, StartUnit}, {16, ContinueUnit}, {32, NestedUnit},
                 {48, GroupStartUnit}, {64, GroupContinueUnit}, {80, SessionEntryUnit},
-                {96, SessionLoopUnit}, {112, SessionContinueUnit}, {128, SessionReturnUnit}};
+                {96, SessionLoopUnit}, {112, SessionContinueUnit}, {128, SessionReturnUnit},
+                {144, SessionContinueUnit}};
 uint32_t abi_version = 2;
 constexpr uint64_t UnitCount = sizeof(units) / sizeof(units[0]);
 uint64_t image_base, hashes[UnitCount], unit_count = UnitCount, text_end = UnitCount * 16, image_hash;
@@ -394,7 +400,8 @@ void RunGroup(const char* mode, FILE* cpu, FILE* ram) {
 }
 
 ThorAotCheckpointPoint SessionPoint(const ThorThreadMemory& memory) {
-    return {memory.stack_base, memory.stack_size, memory.guest_tcb, SessionResume, {0x90, 0xc1}};
+    return {memory.stack_base, memory.stack_size, memory.guest_tcb,
+            session_select_pc ? 0 : SessionResume, {0x90, 0xc1}};
 }
 
 uint64_t RunSessionEntry(void* handle, const ThorThreadMemory* memory, uintptr_t entry,
@@ -565,6 +572,7 @@ void RunSession(const char* mode, FILE* cpu, SessionFiles& files) {
     runtime_set_main_tls(template_bytes, sizeof(template_bytes), 32, 16);
     session_has_main = !std::strncmp(mode, "session-main-", 13);
     session_has_files = files.assets || files.bundle >= 0;
+    session_select_pc = files.bundle >= 0;
     const char* operation = mode + (session_has_main ? 13 : 8);
     if (!std::strcmp(operation, "capture")) {
         if (files.audio_fifo >= 0) PrepareSessionAudio(files.audio_fifo);
