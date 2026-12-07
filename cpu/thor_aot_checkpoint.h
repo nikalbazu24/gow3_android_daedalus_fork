@@ -25,7 +25,7 @@ typedef struct ThorAotCheckpointPoint {
 } ThorAotCheckpointPoint;
 
 /* Capture once, immediately after the nominated import has returned to the
- * root guest frame. The callback runs on that thread before it resumes.
+ * guest within a root invocation. The callback runs before that thread resumes.
  * It may save guest memory, and must neither reenter nor change the guest.
  * Zero means the CPU stream and callback both succeeded. The guest keeps
  * running if capture or the memory callback fails. The caller owns the

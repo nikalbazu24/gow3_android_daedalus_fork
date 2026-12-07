@@ -87,7 +87,11 @@ bool CheckpointFields(Transfer transfer, const ThorAotCheckpointPoint& point, St
 
 bool CheckpointRegistersMatch(const ThorAotCheckpointPoint& point, const GuestState& state) {
     const auto root = CheckpointRootSlot(point);
-    if (state.rip != point.resume_pc || state.gregs[RSP] != root ||
+    const auto rsp = state.gregs[RSP];
+    // Guest calls may allocate frames below the root slot. The host still
+    // requires a single root invocation and a clean AOT unit at the saved PC.
+    if (state.rip != point.resume_pc || rsp < point.stack_base || rsp > root ||
+        rsp % sizeof(uint64_t) != 0 ||
         state.gs_cached != point.tls_base || state.fs_cached != point.tls_base ||
         (state.mxcsr & ~0xffffu)) return false;
     uint64_t return_address;

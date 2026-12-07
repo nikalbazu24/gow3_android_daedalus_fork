@@ -110,8 +110,9 @@ audio antes de reanudar. El catálogo conserva `ThorUnavailableStateBackend`.
 `stage_thor_aot_checkpoint.py` valida las huellas de la fuente AOT candidata
 generada por el donante anterior y prepara una copia de laboratorio. La captura
 se hace después de retornar de un import designado y exige un punto de entrada
-de unidad limpio, la pila raíz y la misma distribución de imagen, pila, TLS y
-stubs. `THORCPU1` conserva registros x86, SIMD, x87 y segmentación. En el nuevo
+de unidad limpio, una invocación raíz y la misma distribución de imagen, pila,
+TLS y stubs. La pila puede conservar marcos de llamadas invitadas debajo de
+la ranura de retorno raíz. `THORCPU1` conserva registros x86, SIMD, x87 y segmentación. En el nuevo
 proceso se reconstruyen los punteros internos a la GDT y se restablece el
 redondeo de la CPU durante la reanudación. El llamador provee las asignaciones
 en las mismas direcciones y publica los flujos de CPU y RAM juntos.

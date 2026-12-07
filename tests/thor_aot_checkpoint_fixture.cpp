@@ -42,7 +42,9 @@ constexpr uintptr_t GroupResume = Image + 64;
 constexpr uintptr_t SessionEntry = Image + 80;
 constexpr uintptr_t SessionLoop = Image + 96;
 constexpr uintptr_t SessionResume = Image + 112;
+constexpr uintptr_t SessionReturn = Image + 128;
 constexpr uintptr_t SessionData = Stack + 0x1000000;
+constexpr size_t SessionFrameSize = 64;
 constexpr uint64_t Budget = 16 * Page;
 constexpr uint64_t ThreadBudget = 4 * 1024 * 1024;
 constexpr uint64_t FileBudget = 64 * 1024;
@@ -223,7 +225,7 @@ void SessionContinueUnit(GuestState* state) {
     assert(index < GroupSize && state->gregs[R12] == RegisterValue + index &&
            state->rip == SessionResume && state->gs_cached == session_points[index].tls_base);
     assert(Word(state->gs_cached + 16) == reinterpret_cast<uintptr_t>(session_handles[index]));
-    assert(Word(state->gregs[RSP] - 64) == StackValue + index);
+    assert(Word(state->gregs[RSP]) == StackValue + index);
     assert(state->gregs[RAX] == Word(SessionData + index * 8) && bbr_get_rounding() == index + 1);
     if (!stop_workers.load()) {
         state->rip = SessionLoop;
@@ -238,6 +240,7 @@ void SessionContinueUnit(GuestState* state) {
         CallImport(*state, session_join_stub, SessionResume);
         assert(state->gregs[RAX] == Result + 1);
     }
+    state->gregs[RSP] += SessionFrameSize;
     Return(*state, Result + index);
 }
 
@@ -256,14 +259,22 @@ void SessionEntryUnit(GuestState* state) {
     assert(index < GroupSize);
     state->gregs[RBX] = index;
     state->gregs[R12] = RegisterValue + index;
-    Word(state->gregs[RSP] - 64) = StackValue + index;
-    SessionLoopUnit(state);
+    state->gregs[RSP] -= sizeof(uint64_t);
+    Word(state->gregs[RSP]) = SessionReturn;
+    state->gregs[RSP] -= SessionFrameSize;
+    Word(state->gregs[RSP]) = StackValue + index;
+    state->rip = SessionLoop;
+}
+
+void SessionReturnUnit(GuestState* state) {
+    assert(state->gregs[RAX] == Result + state->gregs[RBX]);
+    Return(*state, state->gregs[RAX]);
 }
 
 struct Unit { uint64_t address; void (*function)(GuestState*); };
 Unit units[] = {{0, StartUnit}, {16, ContinueUnit}, {32, NestedUnit},
                 {48, GroupStartUnit}, {64, GroupContinueUnit}, {80, SessionEntryUnit},
-                {96, SessionLoopUnit}, {112, SessionContinueUnit}};
+                {96, SessionLoopUnit}, {112, SessionContinueUnit}, {128, SessionReturnUnit}};
 uint32_t abi_version = 2;
 constexpr uint64_t UnitCount = sizeof(units) / sizeof(units[0]);
 uint64_t image_base, hashes[UnitCount], unit_count = UnitCount, text_end = UnitCount * 16, image_hash;

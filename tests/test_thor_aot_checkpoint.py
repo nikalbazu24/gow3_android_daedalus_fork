@@ -165,12 +165,27 @@ class ThorAotCheckpointTests(unittest.TestCase):
             struct.pack_into("<Q", missing_assets, 40 + 3 * 8, 0)
             broken_bundle_cpu = bytearray(complete)
             broken_bundle_cpu[96 + 12 + len(saved) + 8] ^= 1
+            # First CPU record in the bundle: layout contains the stack base
+            # and size, and the x86 RSP is register four in the register file.
+            record = 96 + 12
+            stack_base, stack_size = struct.unpack_from("<QQ", complete, record + 64)
+            root_slot = stack_base + stack_size - 256 - 8
+            rsp_offset = record + 112 + 4 * 8
+            self.assertEqual(struct.unpack_from("<Q", complete, rsp_offset)[0], root_slot - 72)
+            bad_stack = {}
+            for name, rsp in {"below stack": stack_base - 8,
+                              "past root": root_slot + 8,
+                              "unaligned stack": root_slot - 9}.items():
+                corrupt = bytearray(complete)
+                struct.pack_into("<Q", corrupt, rsp_offset, rsp)
+                bad_stack[name] = corrupt
             for name, data in {
                 "truncated bundle": complete[:-1],
                 "bundle with trailing data": complete + b"x",
                 "wrong bundle identity": wrong_bundle_identity,
                 "missing assets section": missing_assets,
                 "invalid worker CPU record": broken_bundle_cpu,
+                **bad_stack,
             }.items():
                 with self.subTest(name=name):
                     bundle_file.write_bytes(data)
