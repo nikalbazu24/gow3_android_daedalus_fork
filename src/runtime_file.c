@@ -32,6 +32,9 @@ typedef struct stat HostStat;
 #define ERR(n) ((int32_t)(UINT32_C(0x80020000)|(n)))
 #define MAX_FILES 1024
 #define MAX_MOUNTS 16
+#if defined(THOR_EXPERIMENTAL_FILE_CHECKPOINT) && !defined(_WIN32)
+#define THOR_FILE_CHECKPOINT
+#endif
 
 typedef struct { int64_t sec, nsec; } GuestTimespec;
 typedef struct {
@@ -47,7 +50,15 @@ typedef struct {
 _Static_assert(sizeof(GuestStat)==120,"FreeBSD stat layout");
 
 typedef struct { char *names; size_t count, *offsets; unsigned char *types; } Listing;
-typedef struct { int used, host; Listing *dir; size_t position; char path[512]; } File;
+typedef struct {
+    int used, host;
+    Listing *dir;
+    size_t position;
+    char path[512];
+#ifdef THOR_FILE_CHECKPOINT
+    int path_complete;
+#endif
+} File;
 typedef struct { char guest[64]; char host[512]; } Mount;
 static File files[MAX_FILES];
 static Mount mounts[MAX_MOUNTS];
@@ -91,15 +102,15 @@ void runtime_file_configure(const char *app0,const char *user) {
         runtime_file_mount(guest,path);
     }
 }
-/* Resolve a guest path to a host path; returns 0 or a host errno. */
-static int translate(const char *guest,char *out,size_t size) {
+static int guest_absolute_path(const char *guest,char *buffer,size_t capacity) {
     if (!guest || !*guest) return ENOENT;
-    char buffer[1024];
-    if (guest[0]!='/') snprintf(buffer,sizeof(buffer),"/app0/%s",guest);
-    else snprintf(buffer,sizeof(buffer),"%s",guest);
+    if (guest[0]!='/') snprintf(buffer,capacity,"/app0/%s",guest);
+    else snprintf(buffer,capacity,"%s",guest);
     for (const char *p=buffer;(p=strstr(p,".."));p+=2)
         if ((p==buffer || p[-1]=='/') && (p[2]==0 || p[2]=='/')) return EACCES;
-    pthread_mutex_lock(&lock);
+    return 0;
+}
+static int resolve_mount_locked(const char *buffer,char *out,size_t size) {
     size_t best=0; const Mount *m=NULL;
     for (size_t i=0;i<mount_count;++i) {
         size_t n=strlen(mounts[i].guest);
@@ -108,6 +119,15 @@ static int translate(const char *guest,char *out,size_t size) {
     int result=0;
     if (!m) result=ENOENT;
     else if ((size_t)snprintf(out,size,"%s%s",m->host,buffer+best)>=size) result=ENAMETOOLONG;
+    return result;
+}
+/* Resolve a guest path to a host path; returns 0 or a host errno. */
+static int translate(const char *guest,char *out,size_t size) {
+    char buffer[1024];
+    int result=guest_absolute_path(guest,buffer,sizeof(buffer));
+    if (result) return result;
+    pthread_mutex_lock(&lock);
+    result=resolve_mount_locked(buffer,out,size);
     pthread_mutex_unlock(&lock);
     if (result==ENOENT) fprintf(stderr,"Runtime: no mount for guest path %s\n",guest);
     return result;
@@ -242,7 +262,12 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     for (int i=3;i<MAX_FILES;++i) if (!files[i].used) { fd=i; break; }
     if (fd<0) { pthread_mutex_unlock(&lock); if (host>=0) close(host); free_listing(dir); return -EMFILE; }
     files[fd]=(File){.used=1,.host=host,.dir=dir};
+#ifdef THOR_FILE_CHECKPOINT
+    int path_length=snprintf(files[fd].path,sizeof(files[fd].path),"%s",guest);
+    files[fd].path_complete=path_length>=0 && (size_t)path_length<sizeof(files[fd].path);
+#else
     snprintf(files[fd].path,sizeof(files[fd].path),"%s",guest);
+#endif
     ++opens;
     pthread_mutex_unlock(&lock);
     if (audio_trace() && strstr(guest,"sound/")) printf("Audio trace: open(%s) -> fd %d, %lld bytes\n",guest,fd,(long long)s.st_size);
@@ -517,4 +542,8 @@ void runtime_file_report(void) {
     printf("Runtime: files opened=%zu, reads=%zu (%llu bytes), writes=%zu, not found=%zu\n",
            opens,reads,(unsigned long long)bytes_read,writes,missing);
 }
+
+#ifdef THOR_FILE_CHECKPOINT
+#include "thor_file_checkpoint.inc"
+#endif
 

@@ -2,6 +2,12 @@
 
 ## Guardado rápido nativo en desarrollo
 
+- El runtime experimental guarda los recursos de solo lectura que permanecen
+  abiertos y recupera sus descriptores y posiciones en un proceso nuevo.
+  La prueba AOT en Android ARM64 continúa leyendo un recurso al restaurar los
+  hilos, la RAM y el audio. Si ese recurso cambia o el estado queda incompleto,
+  el runtime descarta la restauración de archivos y el diagnóstico mantiene
+  detenidos al invitado y al audio.
 - El arranque nativo experimental registra la pila del hilo principal. La
   prueba AOT en Android ARM64 emulado guarda ese hilo y un secundario y los
   restaura juntos con RAM, TLS y audio pendiente. También comprueba el rechazo

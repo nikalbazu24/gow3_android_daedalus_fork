@@ -159,9 +159,24 @@ esperar al secundario con `pthread_join` y el runtime sigue rechazando un
 intento de `join` sobre el principal. Los estados de solo hilos secundarios
 siguen usando `THORTHR1`.
 
-Quedan pendientes las fibras, TLS dinámico, esperas y archivos del runtime,
-recursos gráficos con estado propio y el enlace con los controles de la
-partida. El APK conserva su CPU fijado y el guardado rápido desactivado.
+Quedan pendientes las fibras, TLS dinámico, esperas del runtime, recursos
+gráficos con estado propio y el enlace con los controles de la partida. El
+APK conserva su CPU fijado y el guardado rápido desactivado.
+
+### Archivos abiertos del juego
+
+`THORFIL1` guarda los descriptores de recursos de solo lectura, su posición
+de lectura y los listados de directorio que ya vio el invitado. El runtime
+resuelve rutas del juego contra los montajes del proceso nuevo y comprueba
+la identidad y los metadatos de los recursos antes de registrar los
+descriptores. Una sustitución de archivo o un estado truncado cancela el
+conjunto y cierra los descriptores provisionales. Se excluyen los montajes
+de guardados y temporales, y se cancela una captura si alguno sigue abierto.
+
+La prueba ARM64 restaura los archivos antes de reanudar los hilos y el audio.
+La CPU invitada conserva un descriptor en RAM y continúa leyendo el recurso
+desde el punto guardado. Si cambia el archivo, la prueba confirma que no se
+inician la CPU ni el audio.
 
 ### Punto de captura del renderer
 

@@ -22,6 +22,7 @@ def build_fixture(output, work, checked):
     runtime = work / "runtime-memory.o"
     threads = work / "runtime-thread.o"
     audio = work / "runtime-audio.o"
+    files = work / "runtime-file.o"
     engine = work / "aot.o"
     barrier = work / "barrier.o"
     checked(sys.executable, "tools/android/bionic/stage_thor_aot_checkpoint.py", SOURCE, source)
@@ -32,6 +33,8 @@ def build_fixture(output, work, checked):
             "-c", "src/runtime_thread.c", "-o", threads)
     checked(cc, "-std=c11", "-O2", "-DTHOR_EXPERIMENTAL_AUDIO_CHECKPOINT",
             "-c", "src/runtime_audio_bionic.c", "-o", audio)
+    checked(cc, "-std=c11", "-O2", "-DTHOR_EXPERIMENTAL_FILE_CHECKPOINT",
+            "-c", "src/runtime_file.c", "-o", files)
     checked(cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-c",
             source / "thor_checkpoint_barrier.c", "-o", barrier)
     checked(cxx, "-std=c++20", "-O2", "-fPIC", "-c", source / "guest_cpu_aot.cpp", "-o", engine)
@@ -40,7 +43,7 @@ def build_fixture(output, work, checked):
             "pthread_attr_setstacksize=thor_fixture_pthread_attr_setstacksize", engine)
     checked(cxx, "-std=c++20", "-O2", "-static", "-I", source, "-Isrc",
             "-Wl,--wrap=dlopen,--wrap=dlsym,--wrap=dlerror,--wrap=dladdr,--wrap=pthread_create",
-            "tests/thor_aot_checkpoint_fixture.cpp", engine, runtime, threads, audio, barrier,
+            "tests/thor_aot_checkpoint_fixture.cpp", engine, runtime, threads, audio, files, barrier,
             source / "guest_cpu_native.cpp", source / "host_call_arm64.S", "-o", output)
 
 
@@ -49,8 +52,8 @@ class ThorAotCheckpointTests(unittest.TestCase):
     def test_root_and_group_continuations_in_fresh_processes(self):
         runner = shlex.split(os.environ.get("THOR_AOT_CHECKPOINT_RUNNER", ""))
 
-        def checked(*args):
-            result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=120)
+        def checked(*args, env=None):
+            result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=120, env=env)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
         with tempfile.TemporaryDirectory() as directory:
@@ -132,6 +135,19 @@ class ThorAotCheckpointTests(unittest.TestCase):
                     checked(*runner, executable, "session-main-reject-threads", *paths)
             session_threads.write_bytes(main_threads)
             checked(*runner, executable, "session-main-restore", *paths)
+
+            game = temp / "test-game"
+            game.mkdir()
+            (game / "stream.bin").write_bytes(b"bootnext")
+            asset_env = dict(os.environ, THOR_TEST_ASSET_ROOT=str(game),
+                             THOR_TEST_ASSET_USER=str(temp / "test-user"))
+            with_files = (*paths, temp / "assets.thor")
+            checked(*runner, executable, "session-main-capture", *with_files, env=asset_env)
+            checked(*runner, executable, "session-main-restore", *with_files, env=asset_env)
+            changed = temp / "inserted.bin"
+            changed.write_bytes(b"bootnext")
+            changed.replace(game / "stream.bin")
+            checked(*runner, executable, "session-main-reject-files", *with_files, env=asset_env)
 
 
 if __name__ == "__main__":

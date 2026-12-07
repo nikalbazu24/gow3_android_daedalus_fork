@@ -5,6 +5,7 @@
 #include "thor_checkpoint_barrier.h"
 #include "thor_thread_checkpoint.h"
 #include "thor_audio_checkpoint.h"
+#include "thor_file_checkpoint.h"
 extern "C" {
 #include "runtime.h"
 #include "thor_memory_checkpoint.h"
@@ -43,6 +44,7 @@ constexpr uintptr_t SessionResume = Image + 112;
 constexpr uintptr_t SessionData = Stack + 0x1000000;
 constexpr uint64_t Budget = 16 * Page;
 constexpr uint64_t ThreadBudget = 4 * 1024 * 1024;
+constexpr uint64_t FileBudget = 64 * 1024;
 constexpr uint64_t StackValue = 0x1223344556677889;
 constexpr uint64_t RegisterValue = 0xeeddccbbaa998877;
 constexpr uint64_t VectorValue = 0x9897969594939291;
@@ -63,7 +65,7 @@ std::array<ThorAotCheckpointPoint, GroupSize> session_points;
 std::array<void*, GroupSize> session_handles;
 std::atomic<ThorAotCheckpointGroup*> session_group{nullptr};
 uintptr_t session_yield_stub, session_join_stub, session_exit_stub;
-bool session_restoring, session_has_main;
+bool session_restoring, session_has_main, session_has_files;
 
 uint64_t& Word(uintptr_t address) {
     return *reinterpret_cast<uint64_t*>(address);
@@ -198,6 +200,11 @@ uint64_t SessionYield(uintptr_t tls, unsigned index) {
 uint64_t SessionJoin() {
     auto join = reinterpret_cast<JoinThread>(runtime_thread_resolve("onNY9Byn-W8#libkernel"));
     if (session_has_main) assert(static_cast<uint32_t>(join(session_handles[0], nullptr)) == 0x80020003);
+    if (session_has_files) {
+        const auto descriptor = static_cast<int>(Word(SessionData + 16));
+        char bytes[4];
+        assert(runtime_file_read(descriptor, bytes, sizeof(bytes)) == 4 && !std::memcmp(bytes, "next", 4));
+    }
     void* result = nullptr;
     assert(join(session_handles[1], &result) == 0);
     return reinterpret_cast<uintptr_t>(result);
@@ -396,6 +403,7 @@ struct SessionFiles {
     FILE* threads;
     FILE* audio;
     int audio_fifo;
+    FILE* assets;
 };
 
 void PrepareSessionAudio(int fd) {
@@ -450,6 +458,7 @@ int SaveSessionMemory(void* opaque) {
     assert(before == group_imports.load() && before >= GroupSize);
     if (thor_thread_checkpoint_write(files.threads, session_handles.data(), GroupSize, ThreadBudget) ||
         thor_memory_checkpoint_write(files.ram, Budget) ||
+        (files.assets && thor_file_checkpoint_write(files.assets, FileBudget)) ||
         (files.audio && thor_audio_checkpoint_write(files.audio, Budget))) return -1;
     stop_workers.store(true);
     return 0;
@@ -475,6 +484,7 @@ void RunSession(const char* mode, FILE* cpu, SessionFiles& files) {
     static const uint8_t template_bytes[] = {0x2a, 0x19};
     runtime_set_main_tls(template_bytes, sizeof(template_bytes), 32, 16);
     session_has_main = !std::strncmp(mode, "session-main-", 13);
+    session_has_files = files.assets != nullptr;
     const char* operation = mode + (session_has_main ? 13 : 8);
     if (!std::strcmp(operation, "capture")) {
         if (files.audio) PrepareSessionAudio(files.audio_fifo);
@@ -485,6 +495,13 @@ void RunSession(const char* mode, FILE* cpu, SessionFiles& files) {
         auto map_flexible = reinterpret_cast<MapFlexible>(runtime_memory_resolve("sceKernelMapFlexibleMemory"));
         void* data = reinterpret_cast<void*>(SessionData);
         assert(map_flexible(&data, Page, 3, 0x10) == 0);
+        if (files.assets) {
+            const int64_t descriptor = runtime_file_open("/app0/stream.bin", 0, 0);
+            char bytes[4];
+            assert(descriptor == 3 && runtime_file_read(static_cast<int>(descriptor), bytes, sizeof(bytes)) == 4 &&
+                   !std::memcmp(bytes, "boot", 4));
+            Word(SessionData + 16) = static_cast<uint64_t>(descriptor);
+        }
         assert(thor_thread_checkpoint_set_entry_adapter(RunSessionEntry, nullptr) == 0);
         ThorThreadMemory main_memory{};
         if (session_has_main) {
@@ -529,6 +546,15 @@ void RunSession(const char* mode, FILE* cpu, SessionFiles& files) {
         }
         thor_aot_checkpoint_group_destroy(group);
     } else {
+        if (files.assets) {
+            const int status = thor_file_checkpoint_restore(files.assets, FileBudget);
+            if (!std::strcmp(operation, "reject-files")) {
+                assert(status != 0 && group_imports.load() == 0 && group_completed.load() == 0);
+                CheckSessionAudio(files.audio_fifo, false);
+                return;
+            }
+            assert(status == 0);
+        }
         assert(thor_memory_checkpoint_restore(files.ram, Budget) == 0);
         if (!std::strcmp(operation, "reject-threads")) {
             assert(thor_thread_checkpoint_restore(files.threads, session_handles.data(), GroupSize, ThreadBudget) != 0);
@@ -603,6 +629,7 @@ extern "C" uintptr_t runtime_lookup(const RuntimeExport* table, size_t count, co
 }
 
 extern "C" void runtime_thread_keys_cleanup(void) {}
+extern "C" int32_t runtime_guest_errno(int error) { return error; }
 
 int main(int argc, char** argv) {
     assert(argc >= 4);
@@ -634,20 +661,30 @@ int main(int argc, char** argv) {
     assert(cpu && ram);
     uint64_t result = 0;
     if (session_mode) {
-        assert(argc == 5 || argc == 7);
+        assert(argc == 5 || argc == 7 || argc == 8);
         FILE* threads = std::fopen(argv[4], capture ? "wb" : "rb");
         assert(threads);
         FILE* audio = nullptr;
         int fifo = -1;
-        if (argc == 7) {
+        if (argc >= 7) {
             audio = std::fopen(argv[5], capture ? "wb" : "rb");
             fifo = open(argv[6], O_RDWR | O_NONBLOCK);
             assert(audio && fifo >= 0 && setenv("GOW3_AUDIO_FIFO", argv[6], 1) == 0);
             unsetenv("GOW3_AUDIO");
             unsetenv("GOW3_AUDIO_DUMP");
         }
-        SessionFiles files{ram, threads, audio, fifo};
+        FILE* assets = nullptr;
+        if (argc == 8) {
+            const char* app_dir = std::getenv("THOR_TEST_ASSET_ROOT");
+            const char* user_dir = std::getenv("THOR_TEST_ASSET_USER");
+            assert(app_dir && user_dir);
+            runtime_file_configure(app_dir, user_dir);
+            assets = std::fopen(argv[7], capture ? "wb" : "rb");
+            assert(assets);
+        }
+        SessionFiles files{ram, threads, audio, fifo, assets};
         RunSession(mode, cpu, files);
+        if (assets) assert(std::fclose(assets) == 0);
         if (audio) assert(std::fclose(audio) == 0 && close(fifo) == 0);
         assert(std::fclose(threads) == 0);
     } else if (group_mode) {
