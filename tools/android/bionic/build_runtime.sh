@@ -26,6 +26,10 @@ done
 objects=()
 probe_flags=()
 if [[ ${GOW3_UB2_NATIVE_ONLY:-0} == 1 ]]; then probe_flags+=(-DGOW3_UB2_NATIVE_ONLY=1); fi
+if [[ ${GOW3_THOR_CHECKPOINTS:-0} == 1 ]]; then
+    probe_flags+=(-DTHOR_EXPERIMENTAL_MEMORY_CHECKPOINT -DTHOR_EXPERIMENTAL_THREAD_CHECKPOINT
+                 -DTHOR_EXPERIMENTAL_AUDIO_CHECKPOINT -DTHOR_EXPERIMENTAL_AJM_CHECKPOINT)
+fi
 for source in src/probe.c src/runtime*.c src/vulkan_smoke.c; do
     obj="$out/runtime-objects/$(basename "${source%.c}").o"
     "${cc[@]}" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -I"$prefix/include" -I. -Isrc \

@@ -116,6 +116,23 @@ class ThorAotCheckpointTests(unittest.TestCase):
             session_cpu.write_bytes(broken_session_cpu)
             checked(*runner, executable, "session-reject", *paths)
 
+            checked(*runner, executable, "session-main-capture", *paths)
+            main_threads = session_threads.read_bytes()
+            self.assertEqual(main_threads[:8], b"THORTHR2")
+            self.assertEqual(struct.unpack_from("<Q", main_threads, 40)[0], 1)
+            self.assertEqual(struct.unpack_from("<Q", main_threads, 48 + 16)[0], 8 * 16384 - 64)
+            checked(*runner, executable, "session-main-restore", *paths)
+            checked(*runner, executable, "session-main-bind-error", *paths)
+            checked(*runner, executable, "session-main-audio-error", *paths)
+            for slot in (0, 2, 3):
+                with self.subTest(main_slot=slot):
+                    bad_main = bytearray(main_threads)
+                    struct.pack_into("<Q", bad_main, 40, slot)
+                    session_threads.write_bytes(bad_main)
+                    checked(*runner, executable, "session-main-reject-threads", *paths)
+            session_threads.write_bytes(main_threads)
+            checked(*runner, executable, "session-main-restore", *paths)
+
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--build-fixture":

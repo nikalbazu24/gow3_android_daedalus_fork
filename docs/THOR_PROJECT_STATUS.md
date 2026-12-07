@@ -2,6 +2,12 @@
 
 ## Guardado rápido nativo en desarrollo
 
+- El arranque nativo experimental registra la pila del hilo principal. La
+  prueba AOT en Android ARM64 emulado guarda ese hilo y un secundario y los
+  restaura juntos con RAM, TLS y audio pendiente. También comprueba el rechazo
+  de una identificación incorrecta del hilo principal y la cancelación si
+  falla la vinculación de un hilo o el inicio de audio. La prueba de una
+  sesión real en el Odin sigue pendiente.
 - La ruta de captura del renderer puede leer búferes Vulkan pendientes de
   escritura bajo la pausa de VideoOut. La captura de RAM incorpora esos
   datos al archivo y conserva los valores de la sesión activa. Las pruebas

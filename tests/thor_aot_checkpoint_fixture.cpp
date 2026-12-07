@@ -63,7 +63,7 @@ std::array<ThorAotCheckpointPoint, GroupSize> session_points;
 std::array<void*, GroupSize> session_handles;
 std::atomic<ThorAotCheckpointGroup*> session_group{nullptr};
 uintptr_t session_yield_stub, session_join_stub, session_exit_stub;
-bool session_restoring;
+bool session_restoring, session_has_main;
 
 uint64_t& Word(uintptr_t address) {
     return *reinterpret_cast<uint64_t*>(address);
@@ -197,6 +197,7 @@ uint64_t SessionYield(uintptr_t tls, unsigned index) {
 
 uint64_t SessionJoin() {
     auto join = reinterpret_cast<JoinThread>(runtime_thread_resolve("onNY9Byn-W8#libkernel"));
+    if (session_has_main) assert(static_cast<uint32_t>(join(session_handles[0], nullptr)) == 0x80020003);
     void* result = nullptr;
     assert(join(session_handles[1], &result) == 0);
     return reinterpret_cast<uintptr_t>(result);
@@ -473,7 +474,9 @@ int BindSessionWorker(size_t index, ThorAotResume resume, void* cpu, void* opaqu
 void RunSession(const char* mode, FILE* cpu, SessionFiles& files) {
     static const uint8_t template_bytes[] = {0x2a, 0x19};
     runtime_set_main_tls(template_bytes, sizeof(template_bytes), 32, 16);
-    if (!std::strcmp(mode, "session-capture")) {
+    session_has_main = !std::strncmp(mode, "session-main-", 13);
+    const char* operation = mode + (session_has_main ? 13 : 8);
+    if (!std::strcmp(operation, "capture")) {
         if (files.audio) PrepareSessionAudio(files.audio_fifo);
         using CreateThread = int32_t (*)(void**, void**, void* (*)(void*), void*, const char*);
         using MapFlexible = int32_t (*)(void**, uint64_t, int, int);
@@ -483,28 +486,56 @@ void RunSession(const char* mode, FILE* cpu, SessionFiles& files) {
         void* data = reinterpret_cast<void*>(SessionData);
         assert(map_flexible(&data, Page, 3, 0x10) == 0);
         assert(thor_thread_checkpoint_set_entry_adapter(RunSessionEntry, nullptr) == 0);
-        for (unsigned i = 0; i < GroupSize; ++i) {
+        ThorThreadMemory main_memory{};
+        if (session_has_main) {
+            constexpr size_t stack_size = 8 * Page - 64;
+            void* stack = runtime_low_map(stack_size, PROT_READ | PROT_WRITE);
+            assert(stack && thor_thread_checkpoint_set_main_stack(stack, stack_size, nullptr, nullptr) != 0);
+            runtime_thread_attach_main();
+            assert(thor_thread_checkpoint_set_main_stack(stack, stack_size, &session_handles[0], &main_memory) == 0);
+            assert(thor_thread_checkpoint_set_main_stack(stack, stack_size, nullptr, nullptr) != 0);
+            assert(static_cast<uint32_t>(join(session_handles[0], nullptr)) == 0x80020003);
+        }
+        const unsigned first_worker = session_has_main ? 1u : 0u;
+        for (unsigned i = first_worker; i < GroupSize; ++i) {
             auto entry = reinterpret_cast<void* (*)(void*)>(SessionEntry);
             assert(create(&session_handles[i], nullptr, entry, reinterpret_cast<void*>(uintptr_t{i}),
                           "thor-integration") == 0);
         }
-        while (group_entered.load() != 3) WaitOneMs();
-        auto* group = thor_aot_checkpoint_group_create(session_points.data(), GroupSize);
-        assert(group);
-        session_group.store(group);
-        int status = THOR_CHECKPOINT_BUSY;
-        for (unsigned poll = 0; poll < 1000 && status == THOR_CHECKPOINT_BUSY; ++poll) {
-            status = thor_aot_checkpoint_group_capture(group, 2000, cpu, SaveSessionMemory, &files);
-            if (status == THOR_CHECKPOINT_BUSY) WaitOneMs();
+        ThorAotCheckpointGroup* group = nullptr;
+        auto capture = [&] {
+            while (group_entered.load() != 3) WaitOneMs();
+            group = thor_aot_checkpoint_group_create(session_points.data(), GroupSize);
+            assert(group);
+            session_group.store(group);
+            int status = THOR_CHECKPOINT_BUSY;
+            for (unsigned poll = 0; poll < 1000 && status == THOR_CHECKPOINT_BUSY; ++poll) {
+                status = thor_aot_checkpoint_group_capture(group, 2000, cpu, SaveSessionMemory, &files);
+                if (status == THOR_CHECKPOINT_BUSY) WaitOneMs();
+            }
+            assert(status == 0);
+        };
+        if (session_has_main) {
+            std::thread coordinator(capture);
+            assert(RunSessionEntry(session_handles[0], &main_memory, SessionEntry, 0, nullptr) == Result);
+            coordinator.join();
+            guest_cpu_thread_end();
+        } else {
+            capture();
         }
-        assert(status == 0);
-        for (unsigned i = 0; i < GroupSize; ++i) {
+        for (unsigned i = first_worker; i < GroupSize; ++i) {
             void* result = nullptr;
             assert(join(session_handles[i], &result) == 0 && reinterpret_cast<uintptr_t>(result) == Result + i);
         }
         thor_aot_checkpoint_group_destroy(group);
     } else {
         assert(thor_memory_checkpoint_restore(files.ram, Budget) == 0);
+        if (!std::strcmp(operation, "reject-threads")) {
+            assert(thor_thread_checkpoint_restore(files.threads, session_handles.data(), GroupSize, ThreadBudget) != 0);
+            for (const auto handle : session_handles) assert(!handle);
+            if (files.audio) CheckSessionAudio(files.audio_fifo, false);
+            return;
+        }
         assert(thor_thread_checkpoint_restore(files.threads, session_handles.data(), GroupSize, ThreadBudget) == 0);
         if (files.audio) {
             assert(thor_audio_checkpoint_restore(files.audio, Budget) == 0);
@@ -517,9 +548,9 @@ void RunSession(const char* mode, FILE* cpu, SessionFiles& files) {
         }
         stop_workers.store(true);
         session_restoring = true;
-        bool bad_bind = !std::strcmp(mode, "session-bind-error");
-        bool bad_activation = !std::strcmp(mode, "session-audio-error");
-        const bool success = !std::strcmp(mode, "session-restore");
+        bool bad_bind = !std::strcmp(operation, "bind-error");
+        bool bad_activation = !std::strcmp(operation, "audio-error");
+        const bool success = !std::strcmp(operation, "restore");
         std::array<uint64_t, GroupSize> result{};
         const int status = thor_aot_checkpoint_group_resume_bound(session_points.data(), GroupSize,
             cpu, result.data(), BindSessionWorker, &bad_bind,
@@ -581,7 +612,8 @@ int main(int argc, char** argv) {
     const bool session_mode = !std::strncmp(mode, "session-", 8);
     fail_memory = !std::strcmp(mode, "write-error");
     const bool capture = !std::strcmp(mode, "capture") || !std::strcmp(mode, "group-capture") ||
-                         !std::strcmp(mode, "session-capture") || nested || fail_memory;
+                         !std::strcmp(mode, "session-capture") || !std::strcmp(mode, "session-main-capture") ||
+                         nested || fail_memory;
     assert(setenv("BB_AOT", FixtureName, 1) == 0);
     guest_cpu_init(MapStubs);
     MapFixed(Image, Page, PROT_READ | PROT_WRITE);

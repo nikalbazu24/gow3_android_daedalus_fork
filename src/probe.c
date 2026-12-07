@@ -20,6 +20,9 @@
 #include "actor_hook.h"
 #include "damage_hook.h"
 #include "gpu/gow3gpu.h"
+#if defined(THOR_EXPERIMENTAL_THREAD_CHECKPOINT) && defined(__ANDROID__) && !defined(GUEST_CPU_NATIVE)
+#include "thor_thread_checkpoint.h"
+#endif
 #if !defined(__GNUC__)
 #error This loader requires GCC or Clang.
 #endif
@@ -1207,6 +1210,11 @@ int main(int argc, char **argv) {
 #else
     /* Tell the guest CPU where this thread's guest stack is, then enter the image through the
      * boundary: it converts to the guest's convention and runs the JIT. */
+#if defined(THOR_EXPERIMENTAL_THREAD_CHECKPOINT) && defined(__ANDROID__)
+    if (!native_libc) runtime_thread_attach_main();
+    if (thor_thread_checkpoint_set_main_stack(stack, MAIN_STACK-64, NULL, NULL))
+        fail("cannot register guest main stack for checkpoints");
+#endif
     guest_cpu_thread_stack(stack+MAIN_STACK-64,MAIN_STACK-64);
     const uint64_t entry_args[2]={(uint64_t)(uintptr_t)&params,guest_cpu_host_function((void *)guest_exit)};
     guest_cpu_call((uintptr_t)(image+entry),2,entry_args);

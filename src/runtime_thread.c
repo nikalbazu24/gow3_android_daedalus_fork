@@ -61,7 +61,7 @@ typedef struct GuestThread {
 #endif
     struct GuestThread *next;
 #ifdef THOR_RUNTIME_THREAD_CHECKPOINT
-    int checkpoint_pending, checkpoint_restored;
+    int checkpoint_pending, checkpoint_restored, checkpoint_main;
 #endif
 } GuestThread;
 
@@ -173,6 +173,11 @@ void runtime_thread_attach_host(const char *name) {
 void runtime_thread_attach_main(void) {
     GuestThread *t=runtime_thread_current();
     snprintf(t->name,sizeof(t->name),"main");
+#ifdef THOR_RUNTIME_THREAD_CHECKPOINT
+    pthread_mutex_lock(&lock);
+    t->checkpoint_main = t->host_owned;
+    pthread_mutex_unlock(&lock);
+#endif
 }
 static GuestThread *find_thread(void *handle) {
     GuestThread *found=NULL;

@@ -24,6 +24,14 @@ typedef struct {
     uintptr_t guest_tcb;
 } ThorThreadMemory;
 
+/* Register the guest stack of the attached main thread before entering the
+ * guest image. stack_base points to low runtime memory. stack_size is the
+ * usable space as passed to the CPU. The optional outputs describe the main
+ * thread for the checkpoint cohort.
+ */
+int thor_thread_checkpoint_set_main_stack(void *stack_base, size_t stack_size,
+                                          void **handle, ThorThreadMemory *memory);
+
 /* Install a worker entry adapter before creating runtime threads. Called
  * from the worker after its guest stack and TCB have been attached.
  */

@@ -149,12 +149,19 @@ TLS hacia la RAM administrada, consultan su handle y devuelven su resultado
 por `pthread_join`. Uno termina por `pthread_exit`. La prueba configura el
 NDK y el ejecutor igual que la prueba AOT y usa una continuación sintética.
 
-La captura de hilos cubre una cohorte viva de hilos de invitado que admiten
-`join` y usan TLS estático. Queda integrar la captura de registros AOT con
-esta ruta del runtime, incluido el hilo principal. También quedan pendientes
-las fibras, TLS dinámico, esperas del runtime, Vulkan, archivos, audio y el
-enlace con Android. La APK mantiene su CPU fijado y el guardado rápido
-desactivado.
+`THORTHR2` incluye al hilo principal en esa cohorte y conserva su handle y
+propiedad del host al restaurar. El cargador Android registra su pila real
+antes de entrar al invitado cuando el compilador nativo usa
+`GOW3_THOR_CHECKPOINTS=1`. La prueba de integración AOT arranca una sesión
+sintética con el hilo principal y un secundario. En un proceso nuevo recupera
+sus registros, pilas, TLS, RAM y el audio en cola. El hilo principal puede
+esperar al secundario con `pthread_join` y el runtime sigue rechazando un
+intento de `join` sobre el principal. Los estados de solo hilos secundarios
+siguen usando `THORTHR1`.
+
+Quedan pendientes las fibras, TLS dinámico, esperas y archivos del runtime,
+recursos gráficos con estado propio y el enlace con los controles de la
+partida. El APK conserva su CPU fijado y el guardado rápido desactivado.
 
 ### Punto de captura del renderer
 
