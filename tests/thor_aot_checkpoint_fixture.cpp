@@ -6,6 +6,7 @@
 #include "thor_thread_checkpoint.h"
 #include "thor_audio_checkpoint.h"
 #include "thor_file_checkpoint.h"
+#include "thor_state_bundle.h"
 extern "C" {
 #include "runtime.h"
 #include "thor_memory_checkpoint.h"
@@ -404,7 +405,14 @@ struct SessionFiles {
     FILE* audio;
     int audio_fifo;
     FILE* assets;
+    int bundle = -1;
 };
+
+constexpr uint32_t SessionParts = THOR_STATE_PART_BIT(THOR_STATE_CPU) |
+    THOR_STATE_PART_BIT(THOR_STATE_RAM) | THOR_STATE_PART_BIT(THOR_STATE_THREADS) |
+    THOR_STATE_PART_BIT(THOR_STATE_FILES) | THOR_STATE_PART_BIT(THOR_STATE_PCM);
+constexpr uint64_t SessionBudget = ThreadBudget + 3 * Budget;
+constexpr uint8_t SessionIdentity[THOR_STATE_IDENTITY_BYTES] = {0x46, 0x52, 0x19, 0x2a};
 
 void PrepareSessionAudio(int fd) {
     int16_t filler[256] = {};
@@ -480,14 +488,75 @@ int BindSessionWorker(size_t index, ThorAotResume resume, void* cpu, void* opaqu
     return thor_thread_checkpoint_run(session_handles[index], ResumeSessionWorker, &work, result);
 }
 
+int CaptureBundleCpu(void* context, FILE* cpu, int (*save_parked)(void*), void* parked_context) {
+    auto* group = static_cast<ThorAotCheckpointGroup*>(context);
+    struct Parked { int (*save)(void*); void* context; } parked{save_parked, parked_context};
+    return thor_aot_checkpoint_group_capture(group, 2000, cpu, [](void* opaque) {
+        const auto& state = *static_cast<Parked*>(opaque);
+        const unsigned before = group_imports.load();
+        WaitOneMs();
+        assert(before >= GroupSize && before == group_imports.load());
+        const int status = state.save(state.context);
+        if (!status) stop_workers.store(true);
+        return status;
+    }, &parked);
+}
+
+int CaptureBundlePart(void*, ThorStatePart part, FILE* stream) {
+    switch (part) {
+        case THOR_STATE_RAM: return thor_memory_checkpoint_write(stream, Budget);
+        case THOR_STATE_THREADS:
+            return thor_thread_checkpoint_write(stream, session_handles.data(), GroupSize, ThreadBudget);
+        case THOR_STATE_FILES: return thor_file_checkpoint_write(stream, FileBudget);
+        case THOR_STATE_PCM: return thor_audio_checkpoint_write(stream, Budget);
+        default: return -1;
+    }
+}
+
+struct SessionResumeContext {
+    int audio_fifo;
+    bool bad_bind;
+    bool bad_activation;
+    std::array<uint64_t, GroupSize> result{};
+};
+
+int RestoreBundlePart(void* context, ThorStatePart part, FILE* stream) {
+    switch (part) {
+        case THOR_STATE_RAM: return thor_memory_checkpoint_restore(stream, Budget);
+        case THOR_STATE_THREADS:
+            return thor_thread_checkpoint_restore(stream, session_handles.data(), GroupSize, ThreadBudget);
+        case THOR_STATE_FILES: return thor_file_checkpoint_restore(stream, FileBudget);
+        case THOR_STATE_PCM: {
+            const int status = thor_audio_checkpoint_restore(stream, Budget);
+            CheckSessionAudio(static_cast<SessionResumeContext*>(context)->audio_fifo, false);
+            return status;
+        }
+        default: return -1;
+    }
+}
+
+int ResumeSessionCpu(void* opaque, FILE* cpu) {
+    auto& context = *static_cast<SessionResumeContext*>(opaque);
+    for (unsigned i = 0; i < GroupSize; ++i) {
+        ThorThreadMemory memory;
+        assert(thor_thread_checkpoint_memory(session_handles[i], &memory) == 0);
+        session_points[i] = SessionPoint(memory);
+    }
+    stop_workers.store(true);
+    session_restoring = true;
+    return thor_aot_checkpoint_group_resume_bound(session_points.data(), GroupSize,
+        cpu, context.result.data(), BindSessionWorker, &context.bad_bind,
+        context.audio_fifo >= 0 ? ActivateSessionAudio : nullptr, &context.bad_activation);
+}
+
 void RunSession(const char* mode, FILE* cpu, SessionFiles& files) {
     static const uint8_t template_bytes[] = {0x2a, 0x19};
     runtime_set_main_tls(template_bytes, sizeof(template_bytes), 32, 16);
     session_has_main = !std::strncmp(mode, "session-main-", 13);
-    session_has_files = files.assets != nullptr;
+    session_has_files = files.assets || files.bundle >= 0;
     const char* operation = mode + (session_has_main ? 13 : 8);
     if (!std::strcmp(operation, "capture")) {
-        if (files.audio) PrepareSessionAudio(files.audio_fifo);
+        if (files.audio_fifo >= 0) PrepareSessionAudio(files.audio_fifo);
         using CreateThread = int32_t (*)(void**, void**, void* (*)(void*), void*, const char*);
         using MapFlexible = int32_t (*)(void**, uint64_t, int, int);
         auto create = reinterpret_cast<CreateThread>(runtime_thread_resolve("6UgtwV+0zb4#libkernel"));
@@ -495,7 +564,7 @@ void RunSession(const char* mode, FILE* cpu, SessionFiles& files) {
         auto map_flexible = reinterpret_cast<MapFlexible>(runtime_memory_resolve("sceKernelMapFlexibleMemory"));
         void* data = reinterpret_cast<void*>(SessionData);
         assert(map_flexible(&data, Page, 3, 0x10) == 0);
-        if (files.assets) {
+        if (session_has_files) {
             const int64_t descriptor = runtime_file_open("/app0/stream.bin", 0, 0);
             char bytes[4];
             assert(descriptor == 3 && runtime_file_read(static_cast<int>(descriptor), bytes, sizeof(bytes)) == 4 &&
@@ -527,7 +596,10 @@ void RunSession(const char* mode, FILE* cpu, SessionFiles& files) {
             session_group.store(group);
             int status = THOR_CHECKPOINT_BUSY;
             for (unsigned poll = 0; poll < 1000 && status == THOR_CHECKPOINT_BUSY; ++poll) {
-                status = thor_aot_checkpoint_group_capture(group, 2000, cpu, SaveSessionMemory, &files);
+                status = files.bundle >= 0
+                    ? thor_state_capture_session(files.bundle, SessionBudget, SessionParts, SessionIdentity,
+                                                 CaptureBundleCpu, CaptureBundlePart, group)
+                    : thor_aot_checkpoint_group_capture(group, 2000, cpu, SaveSessionMemory, &files);
                 if (status == THOR_CHECKPOINT_BUSY) WaitOneMs();
             }
             assert(status == 0);
@@ -546,49 +618,44 @@ void RunSession(const char* mode, FILE* cpu, SessionFiles& files) {
         }
         thor_aot_checkpoint_group_destroy(group);
     } else {
-        if (files.assets) {
-            const int status = thor_file_checkpoint_restore(files.assets, FileBudget);
-            if (!std::strcmp(operation, "reject-files")) {
-                assert(status != 0 && group_imports.load() == 0 && group_completed.load() == 0);
-                CheckSessionAudio(files.audio_fifo, false);
+        if (files.bundle < 0) {
+            if (files.assets) {
+                const int status = thor_file_checkpoint_restore(files.assets, FileBudget);
+                if (!std::strcmp(operation, "reject-files")) {
+                    assert(status != 0 && group_imports.load() == 0 && group_completed.load() == 0);
+                    CheckSessionAudio(files.audio_fifo, false);
+                    return;
+                }
+                assert(status == 0);
+            }
+            assert(thor_memory_checkpoint_restore(files.ram, Budget) == 0);
+            if (!std::strcmp(operation, "reject-threads")) {
+                assert(thor_thread_checkpoint_restore(files.threads, session_handles.data(), GroupSize, ThreadBudget) != 0);
+                for (const auto handle : session_handles) assert(!handle);
+                if (files.audio) CheckSessionAudio(files.audio_fifo, false);
                 return;
             }
-            assert(status == 0);
+            assert(thor_thread_checkpoint_restore(files.threads, session_handles.data(), GroupSize, ThreadBudget) == 0);
+            if (files.audio) {
+                assert(thor_audio_checkpoint_restore(files.audio, Budget) == 0);
+                CheckSessionAudio(files.audio_fifo, false);
+            }
         }
-        assert(thor_memory_checkpoint_restore(files.ram, Budget) == 0);
-        if (!std::strcmp(operation, "reject-threads")) {
-            assert(thor_thread_checkpoint_restore(files.threads, session_handles.data(), GroupSize, ThreadBudget) != 0);
-            for (const auto handle : session_handles) assert(!handle);
-            if (files.audio) CheckSessionAudio(files.audio_fifo, false);
-            return;
-        }
-        assert(thor_thread_checkpoint_restore(files.threads, session_handles.data(), GroupSize, ThreadBudget) == 0);
-        if (files.audio) {
-            assert(thor_audio_checkpoint_restore(files.audio, Budget) == 0);
-            CheckSessionAudio(files.audio_fifo, false);
-        }
-        for (unsigned i = 0; i < GroupSize; ++i) {
-            ThorThreadMemory memory;
-            assert(thor_thread_checkpoint_memory(session_handles[i], &memory) == 0);
-            session_points[i] = SessionPoint(memory);
-        }
-        stop_workers.store(true);
-        session_restoring = true;
-        bool bad_bind = !std::strcmp(operation, "bind-error");
-        bool bad_activation = !std::strcmp(operation, "audio-error");
+        SessionResumeContext context{files.audio_fifo, !std::strcmp(operation, "bind-error"),
+                                     !std::strcmp(operation, "audio-error")};
         const bool success = !std::strcmp(operation, "restore");
-        std::array<uint64_t, GroupSize> result{};
-        const int status = thor_aot_checkpoint_group_resume_bound(session_points.data(), GroupSize,
-            cpu, result.data(), BindSessionWorker, &bad_bind,
-            files.audio ? ActivateSessionAudio : nullptr, &bad_activation);
-        if (files.audio) CheckSessionAudio(files.audio_fifo, success);
+        const int status = files.bundle >= 0
+            ? thor_state_restore_session(files.bundle, SessionBudget, SessionParts, SessionIdentity,
+                                         RestoreBundlePart, ResumeSessionCpu, &context)
+            : ResumeSessionCpu(&context, cpu);
+        if (files.audio_fifo >= 0) CheckSessionAudio(files.audio_fifo, success);
         assert(group_imports.load() == 0);
         if (success) {
             assert(status == 0 && group_completed.load() == GroupSize);
-            for (unsigned i = 0; i < GroupSize; ++i) assert(result[i] == Result + i);
+            for (unsigned i = 0; i < GroupSize; ++i) assert(context.result[i] == Result + i);
         } else {
             assert(status != 0 && group_completed.load() == 0);
-            for (auto value : result) assert(!value);
+            for (auto value : context.result) assert(!value);
         }
     }
 }
@@ -655,6 +722,26 @@ int main(int argc, char** argv) {
     session_yield_stub = guest_cpu_host_function(reinterpret_cast<void*>(SessionYield));
     session_join_stub = guest_cpu_host_function(reinterpret_cast<void*>(SessionJoin));
     session_exit_stub = guest_cpu_host_function(reinterpret_cast<void*>(SessionExit));
+    if (!std::strncmp(mode, "bundle-", 7)) {
+        assert(argc == 4);
+        const bool save = !std::strcmp(mode, "bundle-capture");
+        const int bundle = open(argv[2], save ? O_RDWR | O_CREAT | O_EXCL : O_RDONLY, 0600);
+        const int fifo = open(argv[3], O_RDWR | O_NONBLOCK);
+        assert(bundle >= 0 && fifo >= 0 && setenv("GOW3_AUDIO_FIFO", argv[3], 1) == 0);
+        unsetenv("GOW3_AUDIO");
+        unsetenv("GOW3_AUDIO_DUMP");
+        const char* app_dir = std::getenv("THOR_TEST_ASSET_ROOT");
+        const char* user_dir = std::getenv("THOR_TEST_ASSET_USER");
+        assert(app_dir && user_dir);
+        runtime_file_configure(app_dir, user_dir);
+        char session_mode_name[40];
+        const int length = std::snprintf(session_mode_name, sizeof(session_mode_name), "session-main-%s", mode + 7);
+        assert(length > 0 && static_cast<size_t>(length) < sizeof(session_mode_name));
+        SessionFiles files{nullptr, nullptr, nullptr, fifo, nullptr, bundle};
+        RunSession(session_mode_name, nullptr, files);
+        assert(close(bundle) == 0 && close(fifo) == 0);
+        return 0;
+    }
     ThorAotCheckpointPoint point = {Stack, Page, Tls, Resume, {0x46, 0x52}};
     FILE* cpu = std::fopen(argv[2], capture ? "wb" : "rb");
     FILE* ram = std::fopen(argv[3], capture ? "wb" : "rb");

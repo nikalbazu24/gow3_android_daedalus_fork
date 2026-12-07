@@ -178,6 +178,26 @@ La CPU invitada conserva un descriptor en RAM y continúa leyendo el recurso
 desde el punto guardado. Si cambia el archivo, la prueba confirma que no se
 inician la CPU ni el audio.
 
+### Archivo de sesión nativa
+
+`THORSTA1` reúne los flujos nativos en `state.bin`. La cabecera contiene
+una identidad de 32 bytes que aporta el proceso llamador y la longitud de
+cada sección. La captura escribe en un descriptor privado mientras los
+hilos están detenidos y completa la cabecera cuando terminan todas las
+secciones requeridas. El llamador confirma y publica la generación, con
+el límite y SHA-256 que aplica el almacén de estados rápidos.
+
+La carga valida la identidad y los límites de todo el archivo antes de
+reabrir recursos. Cada lector recibe solo los bytes de su sección. Un
+proceso nuevo prepara los archivos, RAM, hilos y audio antes de que AOT
+valide sus continuaciones y active la sesión. Ante un fallo, el llamador
+descarta el proceso provisional.
+
+La prueba ARM64 recorre ambas operaciones con un archivo que contiene
+registros AOT, RAM, el hilo principal, un secundario, archivos y audio PCM.
+Quedan pendientes la integración del menú, las secciones gráficas y el
+recorrido del Minotauro en el dispositivo.
+
 ### Punto de captura del renderer
 
 `gow3gpu_capture_at_checkpoint` admite una operación en el procesador de

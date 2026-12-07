@@ -23,6 +23,7 @@ def build_fixture(output, work, checked):
     threads = work / "runtime-thread.o"
     audio = work / "runtime-audio.o"
     files = work / "runtime-file.o"
+    bundle = work / "runtime-thor-state.o"
     engine = work / "aot.o"
     barrier = work / "barrier.o"
     checked(sys.executable, "tools/android/bionic/stage_thor_aot_checkpoint.py", SOURCE, source)
@@ -35,6 +36,8 @@ def build_fixture(output, work, checked):
             "-c", "src/runtime_audio_bionic.c", "-o", audio)
     checked(cc, "-std=c11", "-O2", "-DTHOR_EXPERIMENTAL_FILE_CHECKPOINT",
             "-c", "src/runtime_file.c", "-o", files)
+    checked(cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+            "-DTHOR_EXPERIMENTAL_STATE_BUNDLE", "-c", "src/runtime_thor_state.c", "-o", bundle)
     checked(cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-c",
             source / "thor_checkpoint_barrier.c", "-o", barrier)
     checked(cxx, "-std=c++20", "-O2", "-fPIC", "-c", source / "guest_cpu_aot.cpp", "-o", engine)
@@ -43,7 +46,7 @@ def build_fixture(output, work, checked):
             "pthread_attr_setstacksize=thor_fixture_pthread_attr_setstacksize", engine)
     checked(cxx, "-std=c++20", "-O2", "-static", "-I", source, "-Isrc",
             "-Wl,--wrap=dlopen,--wrap=dlsym,--wrap=dlerror,--wrap=dladdr,--wrap=pthread_create",
-            "tests/thor_aot_checkpoint_fixture.cpp", engine, runtime, threads, audio, files, barrier,
+            "tests/thor_aot_checkpoint_fixture.cpp", engine, runtime, threads, audio, files, bundle, barrier,
             source / "guest_cpu_native.cpp", source / "host_call_arm64.S", "-o", output)
 
 
@@ -144,10 +147,41 @@ class ThorAotCheckpointTests(unittest.TestCase):
             with_files = (*paths, temp / "assets.thor")
             checked(*runner, executable, "session-main-capture", *with_files, env=asset_env)
             checked(*runner, executable, "session-main-restore", *with_files, env=asset_env)
+            bundle_file = temp / "state.bin"
+            bundle_paths = (bundle_file, session_fifo)
+            checked(*runner, executable, "bundle-capture", *bundle_paths, env=asset_env)
+            checked(*runner, executable, "bundle-restore", *bundle_paths, env=asset_env)
+            checked(*runner, executable, "bundle-bind-error", *bundle_paths, env=asset_env)
+            checked(*runner, executable, "bundle-audio-error", *bundle_paths, env=asset_env)
+            complete = bundle_file.read_bytes()
+            self.assertEqual(complete[:8], b"THORSTA1")
+            sizes = struct.unpack_from("<7Q", complete, 40)
+            self.assertEqual(sum(sizes) + 96, len(complete))
+            self.assertTrue(all(sizes[:5]))
+            self.assertEqual(sizes[5:], (0, 0))
+            wrong_bundle_identity = bytearray(complete)
+            wrong_bundle_identity[8] ^= 1
+            missing_assets = bytearray(complete)
+            struct.pack_into("<Q", missing_assets, 40 + 3 * 8, 0)
+            broken_bundle_cpu = bytearray(complete)
+            broken_bundle_cpu[96 + 12 + len(saved) + 8] ^= 1
+            for name, data in {
+                "truncated bundle": complete[:-1],
+                "bundle with trailing data": complete + b"x",
+                "wrong bundle identity": wrong_bundle_identity,
+                "missing assets section": missing_assets,
+                "invalid worker CPU record": broken_bundle_cpu,
+            }.items():
+                with self.subTest(name=name):
+                    bundle_file.write_bytes(data)
+                    checked(*runner, executable, "bundle-reject", *bundle_paths, env=asset_env)
+            bundle_file.write_bytes(complete)
+            checked(*runner, executable, "bundle-restore", *bundle_paths, env=asset_env)
             changed = temp / "inserted.bin"
             changed.write_bytes(b"bootnext")
             changed.replace(game / "stream.bin")
             checked(*runner, executable, "session-main-reject-files", *with_files, env=asset_env)
+            checked(*runner, executable, "bundle-reject-files", *bundle_paths, env=asset_env)
 
 
 if __name__ == "__main__":

@@ -29,7 +29,7 @@ if [[ ${GOW3_UB2_NATIVE_ONLY:-0} == 1 ]]; then probe_flags+=(-DGOW3_UB2_NATIVE_O
 if [[ ${GOW3_THOR_CHECKPOINTS:-0} == 1 ]]; then
     probe_flags+=(-DTHOR_EXPERIMENTAL_MEMORY_CHECKPOINT -DTHOR_EXPERIMENTAL_THREAD_CHECKPOINT
                  -DTHOR_EXPERIMENTAL_AUDIO_CHECKPOINT -DTHOR_EXPERIMENTAL_AJM_CHECKPOINT
-                 -DTHOR_EXPERIMENTAL_FILE_CHECKPOINT)
+                 -DTHOR_EXPERIMENTAL_FILE_CHECKPOINT -DTHOR_EXPERIMENTAL_STATE_BUNDLE)
 fi
 for source in src/probe.c src/runtime*.c src/vulkan_smoke.c; do
     obj="$out/runtime-objects/$(basename "${source%.c}").o"

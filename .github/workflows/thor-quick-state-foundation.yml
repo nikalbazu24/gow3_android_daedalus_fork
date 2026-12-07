@@ -8,11 +8,14 @@ on:
       - 'tests/test_thor_independent.py'
       - 'src/runtime_memory.c'
       - 'src/runtime_file.c'
+      - 'src/runtime_thor_state.c'
       - 'src/thor_checkpoint_barrier.*'
       - 'src/thor_memory_checkpoint.*'
       - 'src/thor_file_checkpoint.*'
+      - 'src/thor_state_bundle.h'
       - 'tests/test_thor_memory_checkpoint.*'
       - 'tests/test_thor_file_checkpoint.*'
+      - 'tests/test_thor_state_bundle.*'
       - '.github/workflows/thor-quick-state-foundation.yml'
   # The manual workflow can also validate the independent APK against the original.
   workflow_dispatch:
@@ -40,7 +43,7 @@ jobs:
       - name: Test localization, runtime integrity, and native checkpoints
         env:
           PYTHONPATH: tests
-        run: python -m unittest test_thor_independent test_thor_memory_checkpoint test_thor_file_checkpoint -v
+        run: python -m unittest test_thor_independent test_thor_memory_checkpoint test_thor_file_checkpoint test_thor_state_bundle -v
       - name: Stage exact original runtime for UI compilation
         run: |
           set -euo pipefail

@@ -2,6 +2,11 @@
 
 ## Guardado rápido nativo en desarrollo
 
+- El runtime experimental escribe la CPU, RAM, hilos, archivos abiertos y audio
+  PCM de la sesión de prueba en un único `state.bin`. La prueba AOT en Android
+  ARM64 recupera ese archivo en otro proceso y rechaza estados truncados,
+  incompatibles y con un registro de CPU corrupto antes de reanudar al
+  invitado. El ejecutable nativo de Android enlaza ambas operaciones.
 - El runtime experimental guarda los recursos de solo lectura que permanecen
   abiertos y recupera sus descriptores y posiciones en un proceso nuevo.
   La prueba AOT en Android ARM64 continúa leyendo un recurso al restaurar los
